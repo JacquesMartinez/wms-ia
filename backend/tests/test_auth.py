@@ -123,3 +123,15 @@ def test_crear_admin_rechaza_duplicado_y_clave_corta(
     monkeypatch.setattr(crear_admin, "SessionLocal", lambda: nullcontext(db))
     assert crear_admin.main(["admin1", "Otro", "--password", "una-clave-larga"]) == 1
     assert crear_admin.main(["nuevo", "Nuevo", "--password", "corta"]) == 1
+
+
+def test_crear_admin_rechaza_clave_de_mas_de_72_bytes(
+    db, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from contextlib import nullcontext
+
+    from app import crear_admin
+
+    monkeypatch.setattr(crear_admin, "SessionLocal", lambda: nullcontext(db))
+    assert crear_admin.main(["root", "Root", "--password", "a" * 73]) == 1
+    assert "72 bytes" in capsys.readouterr().err

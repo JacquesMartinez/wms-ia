@@ -11,6 +11,16 @@ _pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
 HASH_RELLENO = _pwd.hash("relleno-no-valido")
 
 
+def validar_password(password: str) -> str:
+    """Valida largo 8..72 bytes (bcrypt trunca a 72). Lanza ValueError con mensaje en español."""
+    n = len(password.encode())
+    if n < 8:
+        raise ValueError("La contraseña debe tener al menos 8 caracteres")
+    if n > 72:
+        raise ValueError("La contraseña no puede superar 72 bytes")
+    return password
+
+
 def hashear_password(password: str) -> str:
     return _pwd.hash(password)
 

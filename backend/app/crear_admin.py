@@ -10,7 +10,7 @@ import sys
 from sqlalchemy import select
 
 from app.core.db import SessionLocal
-from app.core.seguridad import hashear_password
+from app.core.seguridad import hashear_password, validar_password
 from app.models.usuario import Usuario
 
 
@@ -21,9 +21,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--password")
     args = p.parse_args(argv)
     username = args.username.strip().lower()
-    password = args.password or getpass.getpass("Contraseña (mín. 8): ")
-    if len(password) < 8:
-        print("La contraseña debe tener al menos 8 caracteres", file=sys.stderr)
+    password = args.password or getpass.getpass("Contraseña (8 a 72 bytes): ")
+    try:
+        validar_password(password)
+    except ValueError as error:
+        print(error, file=sys.stderr)
         return 1
     with SessionLocal() as db:
         if db.scalar(select(Usuario).where(Usuario.username == username)):
