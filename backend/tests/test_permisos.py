@@ -148,3 +148,21 @@ def test_ac_03_ruta_protegida_sin_token_da_401(cliente_ficticio: TestClient) -> 
         cliente_ficticio.post("/api/v1/cosas", headers={"Authorization": "Bearer x"}).status_code
         == 401
     )
+
+
+# AC-05 / AC-73 / P-07a: matriz de lectura de reportes (A S C: 200, O: 403, sin token: 401).
+MATRIZ_REPORTES = [
+    (ruta, rol, 403 if rol == "operario" else 200)
+    for ruta in ("/api/v1/reportes/disponibilidad", "/api/v1/reportes/reposicion")
+    for rol in ROLES
+]
+
+
+@pytest.mark.parametrize(("ruta", "rol", "esperado"), MATRIZ_REPORTES)
+def test_ac_05_matriz_reportes_por_rol(client: TestClient, headers, ruta, rol, esperado) -> None:
+    assert client.get(ruta, headers=headers(rol)).status_code == esperado
+
+
+@pytest.mark.parametrize("ruta", ["/api/v1/reportes/disponibilidad", "/api/v1/reportes/reposicion"])
+def test_ac_05_reportes_sin_token_da_401(client: TestClient, ruta: str) -> None:
+    assert client.get(ruta).status_code == 401

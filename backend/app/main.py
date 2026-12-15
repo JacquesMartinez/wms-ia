@@ -12,6 +12,7 @@ from app.routers import (
     health,
     movimientos,
     productos,
+    reportes,
     salud,
     stock,
     ubicaciones,
@@ -30,6 +31,7 @@ api_v1.include_router(productos.router)
 api_v1.include_router(stock.router)
 api_v1.include_router(movimientos.router)
 api_v1.include_router(dashboard.router)
+api_v1.include_router(reportes.router)
 
 
 def create_app() -> FastAPI:
@@ -40,6 +42,7 @@ def create_app() -> FastAPI:
         allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["Content-Disposition", "X-Tiempo-Generacion-Ms"],
     )
     registrar_manejadores(app)
     app.include_router(api_v1)

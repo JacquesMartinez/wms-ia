@@ -236,7 +236,9 @@ umbral en cualquier sentido.
 Los archivos se generan desde la **misma** función que el JSON (mismos datos que la pantalla,
 AC-32). CSV con BOM UTF-8 para que Excel muestre bien los acentos.
 Cantidad a reponer (RN-06, AC-56): `cantidad_sugerida = stock_minimo × factor_reposicion − stock_total`,
-solo para productos bajo mínimo (`stock_total < stock_minimo`); con `factor >= 1` siempre es > 0.
+solo para productos bajo mínimo (`stock_total < stock_minimo`); con `factor >= 1` siempre es > 0. Redondeo (decisión de implementación): en productos que no admiten decimales la cantidad sugerida se redondea hacia arriba al entero; en los que sí, a 3 decimales hacia arriba.
+
+Tiempo de generación (AC-33): todos los formatos devuelven la cabecera `X-Tiempo-Generacion-Ms` (expuesta por CORS) y el JSON incluye `tiempo_generacion_ms` en el cuerpo. Disponibilidad: solo productos activos; los sin stock salen con `ubicaciones: []` y `total: 0`; con `zona_id` solo aparecen (y suman) los productos con stock en esa zona. Columnas de archivo: disponibilidad `SKU, Nombre, Categoría, Unidad, Ubicaciones ("ruta: cantidad; ..."), Total`; reposición `SKU, Nombre, Stock total, Stock mínimo, Cantidad sugerida`. CSV con separador coma. PDF y Excel sin filas incluyen el mensaje "No hay productos para reponer".
 
 ## Configuración (`routers/configuracion.py`)
 
