@@ -117,6 +117,8 @@ viven en `backend/app/deps/auth.py`.
 
 No hay DELETE (los usuarios tienen historia): se desactivan con `activo=false`.
 
+El `username` se normaliza a minúsculas y sin espacios al crear (igual que en el login), así que `Ana` y `ana` son el mismo usuario (409). Un PATCH que cambie `password` aplica la misma regla de 8..72 bytes.
+
 ## Productos (`routers/productos.py`)
 
 `ProductoOut {id, sku, nombre, categoria, unidad_medida, largo_m, ancho_m, alto_m, volumen_m3, peso_kg, stock_minimo, permite_decimales, activo, stock_total, bajo_minimo}`.

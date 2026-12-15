@@ -1,19 +1,6 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
-
-function renderEn(ruta: string) {
-  const cliente = new QueryClient()
-  return render(
-    <QueryClientProvider client={cliente}>
-      <MemoryRouter initialEntries={[ruta]}>
-        <App />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  )
-}
+import { screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { iniciarSesion, renderApp as renderEn, usuario } from './test/utils'
 
 function mockFetch(respuesta: Response | Error) {
   const fn = vi.fn(() =>
@@ -24,7 +11,9 @@ function mockFetch(respuesta: Response | Error) {
 }
 
 describe('App', () => {
+  beforeEach(() => iniciarSesion(usuario('operario')))
   afterEach(() => {
+    localStorage.clear()
     vi.unstubAllGlobals()
   })
 
