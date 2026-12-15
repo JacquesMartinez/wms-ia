@@ -92,6 +92,33 @@ Se ajustó el 2026-12-14 a las decisiones P-01..P-18 (fuente: `specs/business-ru
 
 Los AC de rendimiento (AC-29, AC-33, AC-44, AC-48, AC-49) se verifican con pruebas de carga y datos de prueba; no se crean historias propias.
 
+## Tareas del director (DIR-XX)
+
+Plan de 20 tareas pedido por el director el 2026-12-14. Nomenclatura `DIR-XX` y label `origen: director`. Si la tarea ya estaba cubierta por historias, no se duplicó.
+
+| DIR | Tarea | Área | Agente | Issue |
+|---|---|---|---|---|
+| DIR-01 | Specs iniciales y backlog | docs | analista-pm, arquitecto | #42 (lo cierra el PR #4) |
+| DIR-02 | Esqueleto backend, frontend y Docker | devops | devops-docs | #43 |
+| DIR-03 | Despliegue inicial en Easypanel | devops | humano + devops-docs | #44 |
+| DIR-04 | Autenticación JWT y roles | backend | backend-dev | equivale a #7 (HU-03), #8 (HU-04) |
+| DIR-05 | Gestión de usuarios (admin) | backend, frontend | backend-dev | equivale a #5 (HU-01) |
+| DIR-06 | Configuración del almacén: medidas, zonas, pasillos, estantes, niveles y capacidades | backend | backend-dev | equivale a #6 (HU-02); parámetros en #40 (HU-39) |
+| DIR-07 | CRUD de productos | backend | backend-dev | equivale a #9 (HU-05), #10 (HU-06), #11 (HU-07) |
+| DIR-08 | Movimientos: entrada, salida, traslado, historial con filtros | backend | backend-dev | equivale a #13, #14, #15, #16, #18 (HU-09..HU-12, HU-14) |
+| DIR-09 | Corrección de movimientos (AJUSTE) por supervisor | backend | backend-dev | equivale a #17 (HU-13) |
+| DIR-10 | Seed de datos demo | backend | backend-dev | #45 |
+| DIR-11 | Dashboard: ocupación, bajo mínimo, movimientos recientes | backend, frontend | backend-dev, ux-frontend | equivale a #19, #20, #21 (HU-15..HU-17) |
+| DIR-12 | Reportes de disponibilidad y reposición exportables (CSV, Excel, PDF) | backend | backend-dev | equivale a #22, #23, #24 (HU-18..HU-20) |
+| DIR-13 | Servidor MCP con herramientas de inventario | ia | backend-dev | #46 |
+| DIR-14 | Chat en lenguaje natural y sugerencia de ubicación | ia | backend-dev | equivale a #25, #26, #27, #28 (HU-21..HU-24) |
+| DIR-15 | Layout 3D: propuesta por IA, validación, fallback y aprobación del admin | ia, backend | backend-dev | equivale a #35 (HU-31), #36 (HU-32); el fallback no tiene AC propio |
+| DIR-16 | Visor 3D: navegación, colores de ocupación, selección de estante, actualización en vivo | frontend | ux-frontend | equivale a #29, #31, #33, #34 (HU-25, HU-27, HU-29, HU-30) |
+| DIR-17 | Búsqueda en 3D con resaltado y ruta más corta; sugerencias de la IA resaltadas | frontend, backend | ux-frontend, backend-dev | equivale a #30 (HU-26), #32 (HU-28) |
+| DIR-18 | Frontend: resto de pantallas y menú por rol | frontend | ux-frontend | #47 |
+| DIR-19 | Pruebas, CI y medición de indicadores | test | qa-tester | #48 |
+| DIR-20 | Documentación final, CHANGELOG y AI log | docs | devops-docs | #49 |
+
 ## Decisiones del director (2026-12-14)
 
 1. `specs/business-rules.md` ya existe y es la fuente de las reglas de negocio (RN-01..RN-12) y de las decisiones P-01..P-18; CLAUDE.md las resume.
