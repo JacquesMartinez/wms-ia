@@ -80,7 +80,9 @@ transacción que escriba inventario o cambie lo que determina la carga de un niv
 este orden: 1) fila del **producto**, 2) filas de **inventario**, 3) filas de **niveles**; dentro de
 cada tipo, por `id` ascendente. `producto_service.actualizar` (peso, medidas, AC-60) toma el producto
 con `FOR UPDATE`. `movimiento_service` (PR de movimientos) debe seguir el mismo orden y tomar la fila
-del producto (`FOR SHARE` basta; `FOR UPDATE` también vale) para que una ENTRADA no calcule la
+del producto: `FOR UPDATE` en ENTRADA, SALIDA y AJUSTE (cambian el stock total; así dos movimientos
+del mismo producto se serializan y `alerta_stock` se publica exactamente una vez al cruzar el
+umbral, RN-06) y `FOR SHARE` en TRASLADO (el total no cambia), para que ninguno calcule la
 capacidad con un peso o volumen anteriores a un cambio concurrente. En un traslado con varios
 niveles o productos se ordenan por id antes de bloquear. `ubicacion_service` (capacidades) bloquea
 solo el nivel.

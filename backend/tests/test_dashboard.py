@@ -360,3 +360,71 @@ def test_movimientos_hoy_corta_el_dia_en_hora_de_panama(db, crear_nivel, usuario
         2026, 6, 10, 5, 0, tzinfo=UTC
     )
     assert dashboard_service.inicio_del_dia(ahora, "UTC") == datetime(2026, 6, 10, tzinfo=UTC)
+
+
+# --- alerta_stock: productos inactivos y cambios de stock_minimo ---
+
+
+def test_alerta_stock_al_cambiar_stock_minimo_en_ambos_sentidos(
+    client, headers, db, crear_nivel, poner_stock, eventos_capturados
+):
+    n = crear_nivel()
+    p = poner_stock(n, 12)
+    p.stock_minimo = Decimal(10)
+    db.commit()
+    url = f"/api/v1/productos/{p.id}"
+    assert client.patch(url, json={"stock_minimo": 20}, headers=headers("admin")).status_code == 200
+    assert [x["producto"]["sku"] for x in get(client, headers)["bajo_minimo"]] == ["P1"]
+    assert client.patch(url, json={"stock_minimo": 5}, headers=headers("admin")).status_code == 200
+    assert get(client, headers)["bajo_minimo"] == []
+    avisos = [d["bajo_minimo"] for e, d in eventos_capturados if e == "alerta_stock"]
+    assert avisos == [True, False]
+
+
+def test_alerta_stock_no_se_publica_si_el_estado_no_cambia(
+    client, headers, db, crear_nivel, poner_stock, eventos_capturados
+):
+    n = crear_nivel()
+    p = poner_stock(n, 12)
+    p.stock_minimo = Decimal(10)
+    db.commit()
+    r = client.patch(
+        f"/api/v1/productos/{p.id}", json={"stock_minimo": 11}, headers=headers("admin")
+    )
+    assert r.status_code == 200 and eventos_capturados == []
+
+
+def test_alerta_stock_no_se_publica_para_productos_inactivos(
+    client, headers, db, crear_nivel, poner_stock, eventos_capturados
+):
+    n = crear_nivel()
+    p = poner_stock(n, 12)
+    p.stock_minimo = Decimal(10)
+    p.activo = False  # inactivo con stock (dato heredado): sin alertas ni eventos
+    db.commit()
+    assert (
+        mover(client, headers, "SALIDA", p, n, 5).status_code == 404
+    )  # un producto inactivo no admite movimientos
+    p.activo = True
+    db.commit()
+    mover(client, headers, "SALIDA", p, n, 5)  # 12 -> 7: cruza
+    p.activo = False
+    db.commit()
+    eventos_capturados.clear()
+    mov = db.query(Movimiento).one()
+    r = client.post(
+        f"{M}/{mov.id}/corregir", json={"motivo": "prueba"}, headers=headers("supervisor")
+    )
+    assert r.status_code == 400  # el ajuste devolvería stock a un producto inactivo
+    assert get(client, headers, ALERTAS) == [] and eventos_capturados == []
+
+
+def test_en_alerta_es_falso_para_producto_inactivo(db, crear_nivel, poner_stock):
+    from app.services import movimiento_service
+
+    p = poner_stock(crear_nivel(), 2)
+    p.stock_minimo = Decimal(10)
+    db.commit()
+    assert movimiento_service.en_alerta(db, p) is True
+    p.activo = False
+    assert movimiento_service.en_alerta(db, p) is False
