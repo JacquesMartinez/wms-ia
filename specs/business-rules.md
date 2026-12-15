@@ -194,7 +194,9 @@ ubicación.
   niveles obligatorios (422). El servicio rechaza decimales si el producto tiene
   `permite_decimales = false` (422, P-09).
 - BD: `NOT NULL` en `usuario_id`, `fecha`, `cantidad`; CHECK por tipo (tabla anterior).
-- Nivel inexistente o inactivo: 404.
+- Nivel inexistente o inactivo: 404. Producto inexistente o inactivo: 404 (decisión del backend-dev, PR 7).
+- Un AJUSTE ignora `activo` en el nivel que pierde stock; si el inverso devolvería stock a un nivel o
+  producto inactivo -> 400 `"El nivel {id} está inactivo"` (decisión del backend-dev, PR 7).
 
 **Error.**
 - `422` - `"La cantidad debe ser mayor que cero"`, `"Este producto solo admite cantidades enteras"`,

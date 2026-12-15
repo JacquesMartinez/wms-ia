@@ -168,8 +168,7 @@ zona, pasillo y estante se guardan en mayúsculas. Cuerpos `PATCH` con `null` en
 se ignoran (solo `descripcion` de zona admite `null`). El 409 de capacidad (P-12) lleva
 `niveles_excedidos`; un nivel con una fila de `inventario` (aunque sea con cantidad 0) no se
 borra (409 `"El nivel tiene movimientos; ..."`), y la FK desde `movimientos` da el mismo 409 cuando
-exista. Hasta que exista el módulo de movimientos, `GET /ubicaciones/niveles/{id}` devuelve
-`ultimos_movimientos: []`.
+exista. `GET /ubicaciones/niveles/{id}` devuelve en `ultimos_movimientos` los 5 más recientes.
 Todo cambio de estructura deja el layout publicado potencialmente desactualizado (AC-55, ver
 `/almacen/layout/sincronizacion`).
 
@@ -199,7 +198,14 @@ movimientos.
 | GET | `/movimientos/{id}` | A S O C | | `200 MovimientoOut` | 404 |
 | PUT / PATCH / DELETE | `/movimientos/{id}` | nadie | | | 405 para todos los roles, incluido consulta (RN-04, AC-19, P-06, P-19); prueba en `tests/test_movimientos.py` (los tres métodos y el original intacto) |
 
-El usuario y la fecha nunca vienen en el request (RN-05). Tras confirmar la transacción se publica
+El usuario y la fecha nunca vienen en el request (RN-05): si llegan, 422 `"Campo no permitido"`.
+Producto o nivel inactivo al crear: 404; un AJUSTE que devolvería stock a un nivel o producto inactivo: 400
+(`"El nivel {id} está inactivo"`). `desde`/`hasta` son instantes ISO 8601 inclusivos (sin zona = UTC).
+Un 405 fuera de `/movimientos` responde `{"detail": "Método no permitido"}`. Para la pantalla de corrección
+(AC-62) el backend expone `ajustado_por_id` (deshabilita "Corregir") y `GET /movimientos/{id}`; el texto de
+ayuda es del frontend. `ultimos_movimientos` de `GET /ubicaciones/niveles/{id}` ya devuelve `MovimientoOut`.
+Tras confirmar la transacción se publica el evento interno `inventario` (`app/core/eventos.py`); el SSE lo consumirá.
+ Tras confirmar la transacción se publica
 el evento SSE `inventario` (y `alerta_stock` si cambia el estado bajo mínimo).
 
 ## Alertas y dashboard (`routers/dashboard.py`)
