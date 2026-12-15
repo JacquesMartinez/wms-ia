@@ -4,7 +4,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 from app.core.errores import registrar_manejadores
 from app.deps import bloquear_escritura_consulta
-from app.routers import almacen, auth, configuracion, health, salud, ubicaciones, usuarios
+from app.routers import (
+    almacen,
+    auth,
+    configuracion,
+    health,
+    productos,
+    salud,
+    stock,
+    ubicaciones,
+    usuarios,
+)
 
 api_v1 = APIRouter(prefix="/api/v1", dependencies=[Depends(bloquear_escritura_consulta)])
 api_v1.include_router(health.router)
@@ -14,6 +24,8 @@ api_v1.include_router(usuarios.router)
 api_v1.include_router(almacen.router)
 api_v1.include_router(ubicaciones.router)
 api_v1.include_router(configuracion.router)
+api_v1.include_router(productos.router)
+api_v1.include_router(stock.router)
 
 
 def create_app() -> FastAPI:
