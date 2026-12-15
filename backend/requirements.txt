@@ -1,18 +1,19 @@
-fastapi==0.115.*
-uvicorn[standard]
-sqlalchemy>=2.0
-alembic
-psycopg[binary]
-pydantic-settings
-pyjwt
-passlib[bcrypt]
+# Dependencias de producción (las de desarrollo están en requirements-dev.txt)
+fastapi==0.115.14
+uvicorn[standard]==0.57.0
+SQLAlchemy==2.1.10
+alembic==1.20.1
+psycopg[binary]==3.3.10
+pydantic-settings==2.16.4
+PyJWT==2.15.1
+passlib[bcrypt]==1.9.6
 bcrypt==4.0.1
-python-multipart
-mcp
-openai             # SDK compatible con OpenRouter
-httpx
-pytest
-pytest-cov
-openpyxl           # exportar a Excel
-reportlab          # exportar a PDF
-ruff
+python-multipart==0.0.34
+mcp==2.3.0
+# SDK compatible con OpenRouter
+openai==3.69.1
+httpx==0.29.0
+# exportar a Excel
+openpyxl==3.1.5
+# exportar a PDF
+reportlab==5.1.3
