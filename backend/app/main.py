@@ -2,14 +2,18 @@ from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
+from app.core.errores import registrar_manejadores
 from app.deps import bloquear_escritura_consulta
-from app.routers import auth, health, salud, usuarios
+from app.routers import almacen, auth, configuracion, health, salud, ubicaciones, usuarios
 
 api_v1 = APIRouter(prefix="/api/v1", dependencies=[Depends(bloquear_escritura_consulta)])
 api_v1.include_router(health.router)
 api_v1.include_router(salud.router)
 api_v1.include_router(auth.router)
 api_v1.include_router(usuarios.router)
+api_v1.include_router(almacen.router)
+api_v1.include_router(ubicaciones.router)
+api_v1.include_router(configuracion.router)
 
 
 def create_app() -> FastAPI:
@@ -21,6 +25,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    registrar_manejadores(app)
     app.include_router(api_v1)
     return app
 
