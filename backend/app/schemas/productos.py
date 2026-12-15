@@ -1,7 +1,15 @@
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationInfo, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+)
 from pydantic_core import PydanticCustomError
 
 from app.core.cantidades import MSG_SOLO_ENTERAS, decimales, es_entera
@@ -14,6 +22,10 @@ Peso = decimal_positivo("El peso", 10, 3)
 
 
 def _stock_minimo(valor: Decimal) -> Decimal:
+    if valor.is_finite():
+        valor = valor.normalize() if valor else Decimal(0)  # 2.000 cuenta como 2
+        if valor.as_tuple().exponent > 0:  # normalize() da 1E+1 para 10
+            valor = valor.quantize(Decimal(1))
     if not valor.is_finite() or valor < 0:
         raise PydanticCustomError("negativo", "El stock mínimo no puede ser negativo")
     if decimales(valor) > 3:
@@ -32,7 +44,11 @@ def _texto(valor: str) -> str:
 
 StockMinimo = Annotated[Decimal, AfterValidator(_stock_minimo)]
 Texto = Annotated[str, AfterValidator(_texto)]
-Sku = Annotated[str, Field(max_length=40), AfterValidator(lambda v: _texto(v).upper())]
+Sku = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=40),
+    AfterValidator(str.upper),
+]
 NombreProducto = Annotated[str, Field(max_length=150), AfterValidator(_texto)]
 Categoria = Annotated[str, Field(max_length=60), AfterValidator(_texto)]
 Unidad = Annotated[str, Field(max_length=20), AfterValidator(_texto)]

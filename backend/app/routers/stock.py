@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
@@ -36,11 +36,14 @@ def listar(
 
 @router.get("/buscar", response_model=list[StockProductoOut])
 def buscar(
-    q: Annotated[str, Query(min_length=2)],
+    q: Annotated[str, Query()],
     limite: Annotated[int, Query(ge=1, le=100)] = 20,
     db: Session = Depends(get_db),
 ) -> list[StockProductoOut]:
-    return svc.buscar(db, q.strip(), limite)
+    q = q.strip()
+    if len(q) < 2:
+        raise HTTPException(status_code=422, detail="La búsqueda requiere al menos 2 caracteres")
+    return svc.buscar(db, q, limite)
 
 
 @router.get("/productos/{producto_id}", response_model=StockProductoOut)
