@@ -14,6 +14,38 @@ export class ApiError extends Error {
   }
 }
 
+const CAMPOS: Record<string, string> = {
+  username: 'Usuario',
+  nombre: 'Nombre',
+  password: 'Contraseña',
+  rol: 'Rol',
+  activo: 'Estado',
+}
+
+interface ErrorValidacion {
+  loc?: unknown[]
+  msg?: string
+}
+
+function describir(e: ErrorValidacion): string {
+  const campo = [...(e.loc ?? [])].reverse().find((x): x is string => typeof x === 'string' && x !== 'body')
+  const nombre = campo ? (CAMPOS[campo] ?? campo) : null
+  const motivo = e.msg ?? 'valor no válido'
+  return nombre ? `${nombre}: ${motivo}` : motivo
+}
+
+/** Convierte el cuerpo de error ({detail: string | lista de Pydantic}) en un mensaje legible. */
+export function extraerDetalle(cuerpo: unknown, status: number): string {
+  if (cuerpo && typeof cuerpo === 'object' && 'detail' in cuerpo) {
+    const d = cuerpo.detail
+    if (typeof d === 'string') return d
+    if (Array.isArray(d) && d.length > 0) {
+      return d.map((e) => describir(e as ErrorValidacion)).join('. ')
+    }
+  }
+  return `Error ${status}`
+}
+
 export async function apiFetch<T>(ruta: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   if (init.body !== undefined && !headers.has('Content-Type')) {
@@ -29,10 +61,7 @@ export async function apiFetch<T>(ruta: string, init: RequestInit = {}): Promise
       window.dispatchEvent(new Event(EVENTO_SESION_EXPIRADA))
     }
     const cuerpo: unknown = await respuesta.json().catch(() => null)
-    const detalle =
-      cuerpo && typeof cuerpo === 'object' && 'detail' in cuerpo && typeof cuerpo.detail === 'string'
-        ? cuerpo.detail
-        : `Error ${respuesta.status}`
+    const detalle = extraerDetalle(cuerpo, respuesta.status)
     throw new ApiError(respuesta.status, detalle)
   }
   if (respuesta.status === 204) return undefined as T

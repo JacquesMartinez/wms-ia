@@ -1,0 +1,79 @@
+import { useState, type FormEvent } from 'react'
+import type { Rol, Usuario } from '../../api/tipos'
+import { useActualizarUsuario, useCrearUsuario } from '../../api/usuarios'
+import { useAuth } from '../../auth/contexto'
+import { ETIQUETA_ROL } from '../../auth/permissions'
+import { ROLES, mensajeError } from './utils'
+import { botonPrimario, botonSecundario, campo } from './estilos'
+
+export function FormUsuario({ editando, onCerrar }: { editando: Usuario | null; onCerrar: () => void }) {
+  const crear = useCrearUsuario()
+  const actualizar = useActualizarUsuario()
+  const { usuario: yo, refrescar } = useAuth()
+  const [username, setUsername] = useState('')
+  const [nombre, setNombre] = useState(editando?.nombre ?? '')
+  const [password, setPassword] = useState('')
+  const [rol, setRol] = useState<Rol>(editando?.rol ?? 'operario')
+  const [error, setError] = useState<string | null>(null)
+
+  async function enviar(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    try {
+      if (editando) {
+        await actualizar.mutateAsync({ id: editando.id, cambios: { nombre, rol } })
+        if (editando.id === yo?.id) await refrescar()
+      } else {
+        await crear.mutateAsync({ username, nombre, password, rol })
+      }
+      onCerrar()
+    } catch (err) {
+      setError(mensajeError(err))
+    }
+  }
+
+  return (
+    <form onSubmit={enviar} className="space-y-3 rounded-xl bg-white p-4 shadow" aria-label="Formulario de usuario">
+      <h3 className="text-lg font-semibold">{editando ? `Editar ${editando.username}` : 'Nuevo usuario'}</h3>
+      {!editando && (
+        <label className="block">
+          <span className="text-sm font-medium">Usuario (3 a 50: letras minúsculas, números, . _ -)</span>
+          <input className={campo} value={username} onChange={(e) => setUsername(e.target.value)} minLength={3} maxLength={50} pattern="[a-z0-9._\-]+" title="Solo minúsculas, números, punto, guion y guion bajo" required />
+        </label>
+      )}
+      <label className="block">
+        <span className="text-sm font-medium">Nombre</span>
+        <input className={campo} value={nombre} onChange={(e) => setNombre(e.target.value)} required />
+      </label>
+      {!editando && (
+        <label className="block">
+          <span className="text-sm font-medium">Contraseña (8 a 72 caracteres)</span>
+          <input type="password" className={campo} value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} maxLength={72} autoComplete="new-password" required />
+        </label>
+      )}
+      <label className="block">
+        <span className="text-sm font-medium">Rol</span>
+        <select className={campo} value={rol} onChange={(e) => setRol(e.target.value as Rol)}>
+          {ROLES.map((r) => (
+            <option key={r} value={r}>
+              {ETIQUETA_ROL[r]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {error && (
+        <p role="alert" className="text-red-600">
+          {error}
+        </p>
+      )}
+      <div className="flex gap-2">
+        <button type="submit" className={botonPrimario} disabled={crear.isPending || actualizar.isPending}>
+          Guardar
+        </button>
+        <button type="button" className={botonSecundario} onClick={onCerrar}>
+          Cancelar
+        </button>
+      </div>
+    </form>
+  )
+}

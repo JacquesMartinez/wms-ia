@@ -72,4 +72,23 @@ describe('Login y rutas protegidas', () => {
     renderApp('/')
     expect(screen.getByRole('link', { name: 'Usuarios' })).toBeInTheDocument()
   })
+
+  it('al montar revalida con /auth/me: un rol degradado deja de ver Usuarios', async () => {
+    iniciarSesion(usuario('admin'))
+    mockFetch(
+      (url) => (url.endsWith('/auth/me') ? Response.json(usuario('operario', { nombre: 'Nuevo Nombre' })) : undefined),
+      () => Response.json({ status: 'ok' }),
+    )
+    renderApp('/')
+    expect(await screen.findByText(/Nuevo Nombre · Operario/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Usuarios' })).not.toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('wms_usuario') ?? '{}').rol).toBe('operario')
+  })
+
+  it('si /auth/me responde 401 cierra la sesión', async () => {
+    iniciarSesion(usuario('admin'))
+    mockFetch(() => Response.json({ detail: 'Token inválido' }, { status: 401 }))
+    renderApp('/')
+    expect(await screen.findByRole('button', { name: 'Ingresar' })).toBeInTheDocument()
+  })
 })

@@ -5,6 +5,7 @@ export interface AuthValor {
   usuario: Usuario | null
   login: (username: string, password: string) => Promise<void>
   logout: () => void
+  refrescar: () => Promise<void>
 }
 
 export const AuthContext = createContext<AuthValor | null>(null)

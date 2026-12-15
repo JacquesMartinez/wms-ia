@@ -29,7 +29,7 @@ describe('UsuariosPage', () => {
     await screen.findByText('Ana Pérez')
     fireEvent.click(screen.getByRole('button', { name: 'Nuevo usuario' }))
     const form = screen.getByRole('form', { name: 'Formulario de usuario' })
-    fireEvent.change(within(form).getByLabelText('Usuario'), { target: { value: 'ana' } })
+    fireEvent.change(within(form).getByLabelText(/^Usuario \(/), { target: { value: 'ana' } })
     fireEvent.change(within(form).getByLabelText('Nombre'), { target: { value: 'Ana Pérez' } })
     fireEvent.change(within(form).getByLabelText(/Contraseña/), { target: { value: 'clave-larga-1' } })
     fireEvent.click(within(form).getByRole('button', { name: 'Guardar' }))
@@ -48,7 +48,7 @@ describe('UsuariosPage', () => {
     await screen.findByText('Ana Pérez')
     fireEvent.click(screen.getByRole('button', { name: 'Nuevo usuario' }))
     const form = screen.getByRole('form', { name: 'Formulario de usuario' })
-    fireEvent.change(within(form).getByLabelText('Usuario'), { target: { value: 'ana' } })
+    fireEvent.change(within(form).getByLabelText(/^Usuario \(/), { target: { value: 'ana' } })
     fireEvent.change(within(form).getByLabelText('Nombre'), { target: { value: 'Ana' } })
     fireEvent.change(within(form).getByLabelText(/Contraseña/), { target: { value: 'clave-larga-1' } })
     fireEvent.click(within(form).getByRole('button', { name: 'Guardar' }))
@@ -71,7 +71,42 @@ describe('UsuariosPage', () => {
     expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ activo: false })
   })
 
-  it('muestra estado vacío y error de carga', async () => {
+  it('muestra el estado vacío cuando no hay usuarios', async () => {
+    mockFetch((url) => (url.includes('/usuarios') ? Response.json({ items: [], total: 0, pagina: 1, tamano: 10 }) : undefined))
+    renderApp('/usuarios')
+    expect(await screen.findByText('No hay usuarios con esos filtros.')).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('el formulario limita username y contraseña', async () => {
+    mockFetch((url) => (url.includes('/usuarios') ? pagina() : undefined))
+    renderApp('/usuarios')
+    await screen.findByText('Ana Pérez')
+    fireEvent.click(screen.getByRole('button', { name: 'Nuevo usuario' }))
+    const u = screen.getByLabelText(/^Usuario \(/)
+    expect(u).toHaveAttribute('pattern', '[a-z0-9._\\-]+')
+    expect(u).toHaveAttribute('minlength', '3')
+    expect(u).toHaveAttribute('maxlength', '50')
+    expect(screen.getByLabelText(/Contraseña/)).toHaveAttribute('maxlength', '72')
+  })
+
+  it('muestra un 422 de Pydantic como mensaje legible', async () => {
+    mockFetch((url, init) => {
+      if (init?.method === 'POST') return Response.json({ detail: [{ loc: ['body', 'password'], msg: 'String should have at least 8 characters' }] }, { status: 422 })
+      return url.includes('/usuarios') ? pagina() : undefined
+    })
+    renderApp('/usuarios')
+    await screen.findByText('Ana Pérez')
+    fireEvent.click(screen.getByRole('button', { name: 'Nuevo usuario' }))
+    const form = screen.getByRole('form', { name: 'Formulario de usuario' })
+    fireEvent.change(within(form).getByLabelText(/^Usuario \(/), { target: { value: 'ana' } })
+    fireEvent.change(within(form).getByLabelText('Nombre'), { target: { value: 'Ana' } })
+    fireEvent.change(within(form).getByLabelText(/Contraseña/), { target: { value: 'clave-larga-1' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Guardar' }))
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Contraseña: String should have at least 8 characters')
+  })
+
+  it('muestra error de carga', async () => {
     mockFetch((url) => (url.includes('/usuarios') ? Response.json({ detail: 'Falla' }, { status: 500 }) : undefined))
     renderApp('/usuarios')
     expect(await screen.findByRole('alert')).toHaveTextContent('Falla')

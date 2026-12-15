@@ -14,3 +14,7 @@ export function login(username: string, password: string): Promise<TokenOut> {
     body: JSON.stringify({ username, password }),
   })
 }
+
+export function obtenerYo(): Promise<Usuario> {
+  return apiFetch<Usuario>('/auth/me')
+}
