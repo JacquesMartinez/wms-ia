@@ -167,3 +167,43 @@ def test_ac_05_roles_no_admin_dan_403(
     client: TestClient, headers, metodo: str, ruta: str, rol: str
 ) -> None:
     assert client.request(metodo, ruta, json={}, headers=headers(rol)).status_code == 403
+
+
+def test_edicion_bloquea_admins_activos_ordenados_antes_de_la_fila(
+    client: TestClient, headers, usuarios, crear_usuario, db: Session, monkeypatch
+) -> None:
+    from sqlalchemy import event
+
+    crear_usuario("admin", username="admin2")
+    sentencias: list[str] = []
+    motor = db.get_bind()
+    event.listen(motor, "before_cursor_execute", lambda c, cur, st, *a: sentencias.append(st))
+    r = client.patch(
+        URL + f"/{usuarios['operario'].id}", json={"nombre": "X"}, headers=headers("admin")
+    )
+    assert r.status_code == 200
+    lock = next(
+        i for i, s in enumerate(sentencias) if "usuarios.rol" in s and "ORDER BY usuarios.id" in s
+    )
+    fila = next(
+        i
+        for i, s in enumerate(sentencias)
+        if "usuarios.id = ?" in s and "ORDER BY" not in s and i > lock
+    )
+    assert lock < fila
+
+
+def test_deadlock_se_convierte_en_409(
+    client: TestClient, headers, usuarios, db: Session, monkeypatch
+) -> None:
+    from sqlalchemy.exc import OperationalError
+
+    def falla() -> None:
+        raise OperationalError("COMMIT", {}, Exception("deadlock detected"))
+
+    monkeypatch.setattr(db, "commit", falla)
+    r = client.patch(
+        URL + f"/{usuarios['operario'].id}", json={"nombre": "X"}, headers=headers("admin")
+    )
+    assert r.status_code == 409
+    assert "concurrencia" in r.json()["detail"]
