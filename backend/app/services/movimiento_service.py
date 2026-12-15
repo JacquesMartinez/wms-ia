@@ -177,10 +177,13 @@ def aplicar(
     movimiento_ref_id: int | None = None,
     sugerencia_id: int | None = None,
     estricto: bool = True,
+    fecha: datetime | None = None,
 ) -> Movimiento:
     """Valida RN-01/RN-03, mueve el saldo e inserta el movimiento. NO confirma la transacción.
 
     El producto ya debe estar bloqueado. `estricto=False` es para AJUSTE (inverso del original).
+    `fecha` es de uso interno exclusivo del seed (datos demo con historia); la API nunca la pasa
+    y los esquemas rechazan `fecha` del cliente (RN-05): por defecto es "ahora" en UTC.
     """
     _mover_saldos(db, producto, cantidad, origen_id, destino_id, estricto=estricto)
     movimiento = Movimiento(
@@ -190,7 +193,7 @@ def aplicar(
         origen_nivel_id=origen_id,
         destino_nivel_id=destino_id,
         usuario_id=usuario.id,  # RN-05: del JWT, nunca del cuerpo
-        fecha=datetime.now(UTC),
+        fecha=fecha or datetime.now(UTC),
         motivo=motivo,
         movimiento_ref_id=movimiento_ref_id,
         sugerencia_id=sugerencia_id,
@@ -205,8 +208,13 @@ def _publicar(movimiento: Movimiento) -> None:
     eventos.publicar("inventario", {"niveles": niveles, "movimiento_id": movimiento.id})
 
 
-def registrar(db: Session, datos: MovimientoCreate, usuario: Usuario) -> MovimientoOut:
-    """ENTRADA, SALIDA o TRASLADO (AC-12..AC-18, AC-57, AC-58)."""
+def crear(
+    db: Session, datos: MovimientoCreate, usuario: Usuario, *, fecha: datetime | None = None
+) -> Movimiento:
+    """ENTRADA, SALIDA o TRASLADO en su propia transacción (sin evento ni relectura).
+
+    `fecha` solo la usa el seed; los routers llaman a `registrar`, que siempre usa "ahora".
+    """
     with _transaccion(db):
         producto = _bloquear_producto(db, datos.producto_id)
         if not producto.activo:
@@ -214,7 +222,7 @@ def registrar(db: Session, datos: MovimientoCreate, usuario: Usuario) -> Movimie
                 status_code=404, detail=f"Producto {datos.producto_id} no encontrado"
             )
         validar_cantidad(producto.permite_decimales, datos.cantidad)
-        movimiento = aplicar(
+        return aplicar(
             db,
             tipo=datos.tipo,
             producto=producto,
@@ -223,7 +231,13 @@ def registrar(db: Session, datos: MovimientoCreate, usuario: Usuario) -> Movimie
             destino_id=getattr(datos, "destino_nivel_id", None),
             usuario=usuario,
             motivo=datos.motivo,
+            fecha=fecha,
         )
+
+
+def registrar(db: Session, datos: MovimientoCreate, usuario: Usuario) -> MovimientoOut:
+    """ENTRADA, SALIDA o TRASLADO (AC-12..AC-18, AC-57, AC-58)."""
+    movimiento = crear(db, datos, usuario)
     _publicar(movimiento)
     return obtener(db, movimiento.id)
 

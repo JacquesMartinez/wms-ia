@@ -266,7 +266,7 @@ El rol `wms_lectura` se crea en una migración (solo PostgreSQL) con la contrase
 variable de entorno.
 
 Local: `docker compose up --build` levanta `db`, `api` y `web` con la misma topología.
-Datos demo: `python -m app.seed` (una vez, manual). Respaldo: backups programados de Easypanel para
+Datos demo: `python -m app.seed` (manual, idempotente y reanudable; usuarios demo en README y data-model.md). `--volumen` es solo para una BD de rendimiento (no cabe en el almacén ni admite layout publicado). Respaldo: backups programados de Easypanel para
 wms-db (`pg_dump` diario).
 
 Despliegue: Easypanel reconstruye la app al hacer push a `main` (solo el humano hace merge). Las
