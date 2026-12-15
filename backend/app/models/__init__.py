@@ -2,6 +2,7 @@ from app.models.almacen import Almacen
 from app.models.configuracion import Configuracion
 from app.models.estante import Estante
 from app.models.inventario import Inventario
+from app.models.movimiento import Movimiento
 from app.models.nivel import Nivel
 from app.models.pasillo import Pasillo
 from app.models.producto import Producto
@@ -13,6 +14,7 @@ __all__ = [
     "Configuracion",
     "Estante",
     "Inventario",
+    "Movimiento",
     "Nivel",
     "Pasillo",
     "Producto",
