@@ -22,26 +22,24 @@ const CAMPOS: Record<string, string> = {
   activo: 'Estado',
 }
 
-interface ErrorValidacion {
-  loc?: unknown[]
-  msg?: string
+interface ErrorCampo {
+  campo?: string
+  mensaje?: string
 }
 
-function describir(e: ErrorValidacion): string {
-  const campo = [...(e.loc ?? [])].reverse().find((x): x is string => typeof x === 'string' && x !== 'body')
-  const nombre = campo ? (CAMPOS[campo] ?? campo) : null
-  const motivo = e.msg ?? 'valor no válido'
+function describir(e: ErrorCampo): string {
+  const nombre = e.campo ? (CAMPOS[e.campo] ?? e.campo) : null
+  const motivo = e.mensaje ?? 'valor no válido'
   return nombre ? `${nombre}: ${motivo}` : motivo
 }
 
-/** Convierte el cuerpo de error ({detail: string | lista de Pydantic}) en un mensaje legible. */
+/** Convierte el cuerpo de error ({detail, errores?: [{campo, mensaje}]}) en un mensaje legible. */
 export function extraerDetalle(cuerpo: unknown, status: number): string {
-  if (cuerpo && typeof cuerpo === 'object' && 'detail' in cuerpo) {
-    const d = cuerpo.detail
-    if (typeof d === 'string') return d
-    if (Array.isArray(d) && d.length > 0) {
-      return d.map((e) => describir(e as ErrorValidacion)).join('. ')
+  if (cuerpo && typeof cuerpo === 'object') {
+    if ('errores' in cuerpo && Array.isArray(cuerpo.errores) && cuerpo.errores.length > 0) {
+      return cuerpo.errores.map((e) => describir(e as ErrorCampo)).join('. ')
     }
+    if ('detail' in cuerpo && typeof cuerpo.detail === 'string') return cuerpo.detail
   }
   return `Error ${status}`
 }

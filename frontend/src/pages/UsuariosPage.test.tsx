@@ -92,7 +92,7 @@ describe('UsuariosPage', () => {
 
   it('muestra un 422 de Pydantic como mensaje legible', async () => {
     mockFetch((url, init) => {
-      if (init?.method === 'POST') return Response.json({ detail: [{ loc: ['body', 'password'], msg: 'String should have at least 8 characters' }] }, { status: 422 })
+      if (init?.method === 'POST') return Response.json({ detail: 'Datos inválidos', errores: [{ campo: 'password', mensaje: 'Debe tener al menos 8 caracteres' }] }, { status: 422 })
       return url.includes('/usuarios') ? pagina() : undefined
     })
     renderApp('/usuarios')
@@ -103,7 +103,7 @@ describe('UsuariosPage', () => {
     fireEvent.change(within(form).getByLabelText('Nombre'), { target: { value: 'Ana' } })
     fireEvent.change(within(form).getByLabelText(/Contraseña/), { target: { value: 'clave-larga-1' } })
     fireEvent.click(within(form).getByRole('button', { name: 'Guardar' }))
-    expect(await within(form).findByRole('alert')).toHaveTextContent('Contraseña: String should have at least 8 characters')
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Contraseña: Debe tener al menos 8 caracteres')
   })
 
   it('muestra error de carga', async () => {
