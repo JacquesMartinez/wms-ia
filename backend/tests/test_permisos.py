@@ -28,18 +28,35 @@ def _rutas_escritura() -> Iterator[tuple[str, str]]:
                 yield metodo, re.sub(r"\{[^}]+\}", "1", ruta.path)
 
 
+PUBLICAS = {
+    ("POST", "/api/v1/auth/login"),
+    ("GET", "/api/v1/salud"),
+    ("GET", "/api/v1/health"),
+}
+
+
+def _rutas_get() -> Iterator[tuple[str, str]]:
+    for ruta in app.routes:
+        if isinstance(ruta, APIRoute) and ruta.path.startswith("/api/v1") and "GET" in ruta.methods:
+            yield "GET", re.sub(r"\{[^}]+\}", "1", ruta.path)
+
+
 RUTAS = sorted(set(_rutas_escritura()))
-RUTAS_PROTEGIDAS = [r for r in RUTAS if r != ("POST", "/api/v1/auth/login")]
+# AC-03: toda ruta /api/v1 no publica (lectura y escritura) exige token.
+RUTAS_PROTEGIDAS = sorted((set(RUTAS) | set(_rutas_get())) - PUBLICAS)
+RUTAS_ESCRITURA_PROTEGIDAS = [r for r in RUTAS if r not in PUBLICAS]
 # P-06: PUT/PATCH/DELETE de movimientos responden 405 a todos los roles.
 RUTAS_403 = [
     r
-    for r in RUTAS_PROTEGIDAS
+    for r in RUTAS_ESCRITURA_PROTEGIDAS
     if r not in LISTA_BLANCA and not r[1].startswith("/api/v1/movimientos/")
 ]
 
 
 @pytest.mark.parametrize(("metodo", "ruta"), RUTAS_PROTEGIDAS)
-def test_ac_03_toda_escritura_sin_token_da_401(client: TestClient, metodo: str, ruta: str) -> None:
+def test_ac_03_toda_ruta_protegida_sin_token_da_401(
+    client: TestClient, metodo: str, ruta: str
+) -> None:
     assert client.request(metodo, ruta, json={}).status_code == 401
 
 
