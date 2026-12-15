@@ -105,7 +105,7 @@ Los AC de rendimiento (AC-29, AC-33, AC-44, AC-48, AC-49) se verifican con prueb
 9. El supervisor NO gestiona ubicaciones; solo el admin (AC-09).
 10. Traslado parcial o AJUSTE que supere capacidad o deje stock negativo se rechaza (AC-14, AC-20).
 11. Segundo borrador de layout: HTTP 409 pidiendo publicar o descartar el actual (AC-53).
-12. AC-37, AC-41, AC-54, AC-55 y HU-37 se mantienen, marcados [DERIVADO] para confirmación en bloque.
+12. AC-37, AC-41, AC-54, AC-55 y HU-37 se mantienen, marcados [DERIVADO]; el director los confirmó en bloque el 2026-12-14.
 13. El operario puede confirmar sugerencias; el camino más corto va sobre los pasillos del layout desde la entrada (AC-36, AC-44).
 14. HU-26 y HU-30 suben a Must; HU-27, HU-28 y HU-29 quedan Should.
 
@@ -114,5 +114,4 @@ Los AC de rendimiento (AC-29, AC-33, AC-44, AC-48, AC-49) se verifican con prueb
 
 ## Preguntas abiertas
 
-- Confirmación en bloque de los elementos [DERIVADO] (AC-37, AC-41, AC-54, AC-55, HU-37).
-- P-16: los porcentajes de las clases ABC (A 20 %, B 30 %, C resto) vienen de business-rules.md; confirmar que el director los acepta (AC-70).
+- Ninguna por ahora.

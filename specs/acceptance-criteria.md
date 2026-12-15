@@ -3,7 +3,7 @@
 Fuente: `specs/outcome.md`, `CLAUDE.md` y `specs/business-rules.md` (RN-01..RN-12, fuente de las reglas de negocio y de las decisiones P-01..P-18 del director).
 Marca **(P-XX)**: AC modificado o nuevo por la decisión P-XX del director (2026-12-14). Los AC nuevos AC-57..AC-76 están al final del archivo, sin renumerar los existentes.
 Convención HTTP (P-01): 400 para RN-01, RN-03 y AJUSTE inválido; 409 solo para conflictos de estado o unicidad; 422 para datos inválidos.
-Marca **[DERIVADO]**: comportamiento deducido de outcome.md, no literal; el director lo confirma en bloque (AC-37, AC-41, AC-54, AC-55).
+Marca **[DERIVADO]**: comportamiento deducido de outcome.md, no literal; el director los confirmó en bloque el 2026-12-14 (AC-37, AC-41, AC-54, AC-55).
 Convenciones: IDs `AC-XX`; objetivos `O1..O8` = los 8 puntos de "En concreto, el usuario podrá" de outcome.md; indicadores `I1..I10` = filas de la tabla "Indicadores de éxito" en orden.
 
 ## Matriz de trazabilidad
