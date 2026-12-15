@@ -185,6 +185,7 @@ def aplicar(
     `fecha` es de uso interno exclusivo del seed (datos demo con historia); la API nunca la pasa
     y los esquemas rechazan `fecha` del cliente (RN-05): por defecto es "ahora" en UTC.
     """
+    antes = _bajo_minimo(db, producto)
     _mover_saldos(db, producto, cantidad, origen_id, destino_id, estricto=estricto)
     movimiento = Movimiento(
         tipo=tipo,
@@ -200,12 +201,30 @@ def aplicar(
     )
     db.add(movimiento)
     db.flush()
+    despues = _bajo_minimo(db, producto)
+    # No persistido: solo para que `_publicar` avise si el producto cruzó el umbral (RN-06).
+    movimiento.cruzo_umbral = despues if despues != antes else None  # type: ignore[attr-defined]
     return movimiento
+
+
+def _bajo_minimo(db: Session, producto: Producto) -> bool:
+    """RN-06: Σ inventario < stock_minimo (la fila del producto ya está bloqueada)."""
+    total = db.scalar(
+        select(func.coalesce(func.sum(Inventario.cantidad), 0)).where(
+            Inventario.producto_id == producto.id
+        )
+    )
+    return Decimal(total or 0) < producto.stock_minimo
 
 
 def _publicar(movimiento: Movimiento) -> None:
     niveles = sorted({n for n in (movimiento.origen_nivel_id, movimiento.destino_nivel_id) if n})
     eventos.publicar("inventario", {"niveles": niveles, "movimiento_id": movimiento.id})
+    cruzo = getattr(movimiento, "cruzo_umbral", None)
+    if cruzo is not None:  # el estado bajo mínimo cambió, en cualquiera de los dos sentidos
+        eventos.publicar(
+            "alerta_stock", {"producto_id": movimiento.producto_id, "bajo_minimo": cruzo}
+        )
 
 
 def crear(
@@ -352,6 +371,12 @@ def obtener(db: Session, movimiento_id: int) -> MovimientoOut:
     if fila is None:
         raise HTTPException(status_code=404, detail=f"Movimiento {movimiento_id} no encontrado")
     return _armar(db, [fila])[0]
+
+
+def recientes(db: Session, limite: int) -> list[MovimientoOut]:
+    """Los últimos movimientos globales (dashboard, AC-25)."""
+    filas = db.execute(_CONSULTA.order_by(*_ORDEN).limit(limite)).all()
+    return _armar(db, list(filas))
 
 
 def ultimos_de_nivel(db: Session, nivel_id: int, limite: int) -> list[MovimientoOut]:

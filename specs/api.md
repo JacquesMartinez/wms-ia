@@ -212,10 +212,18 @@ mínimo) en el punto de extensión `app/core/eventos.py`; el SSE (`/almacen/even
 | Método | Ruta | Roles | Request | Respuesta |
 |---|---|---|---|---|
 | GET | `/alertas/stock-minimo` | A S O C | | `200 [AlertaOut {producto: {id, sku, nombre}, stock_total, stock_minimo, faltante}]` (RN-06, AC-26, AC-27) |
-| GET | `/dashboard` | A S O C | | `200 DashboardOut {ocupacion_general: Ocupacion, ocupacion_por_zona: [{zona: {id, codigo, nombre}, ...Ocupacion}], bajo_minimo: [AlertaOut], movimientos_recientes: [MovimientoOut] (10), generado_en}` (AC-24, AC-25, AC-28) |
+| GET | `/dashboard` | A S O C | | `200 DashboardOut {ocupacion_general: Ocupacion, ocupacion_por_zona: [{zona: {id, codigo, nombre}, ...Ocupacion}], bajo_minimo: [AlertaOut], movimientos_recientes: [MovimientoOut] (10), movimientos_hoy: int, generado_en}` (AC-24, AC-25, AC-28) |
 
 `Ocupacion {carga_kg, capacidad_kg, pct_kg, carga_m3, capacidad_m3, pct_m3, pct, color}` con
 `pct = max(pct_kg, pct_m3)` y `color` según RN-11.
+
+Decisiones del PR 9: la ocupación agrega **niveles activos** (Σ carga / Σ capacidad, % a 1 decimal ROUND_HALF_UP,
+color con `color_ocupacion`, P-11); una zona sin niveles activos sale con capacidad 0 y `pct` 0; las zonas van
+por código. `bajo_minimo` = productos activos con Σ inventario < `stock_minimo` (RN-06), ordenado por `faltante`
+desc y luego SKU, sin límite; es el mismo contenido que `GET /alertas/stock-minimo`. `movimientos_hoy` = movimientos
+con `fecha` desde las 00:00 UTC del día. Los decimales viajan como número JSON. Evento `alerta_stock`
+`{producto_id, bajo_minimo: bool}` (por `core/eventos.py`, tras el commit) cuando un movimiento o ajuste cruza el
+umbral en cualquier sentido.
 
 ## Reportes (`routers/reportes.py`)
 
