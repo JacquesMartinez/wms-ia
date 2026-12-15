@@ -138,7 +138,7 @@ El `username` se normaliza a minúsculas y sin espacios al crear (igual que en e
 |---|---|---|---|---|---|
 | GET | `/almacen` | A S O C | | `200 AlmacenOut {nombre, largo_m, ancho_m, alto_m, entrada: {x, z}}` | |
 | PUT | `/almacen` | A | `AlmacenUpdate {nombre, largo_m>0, ancho_m>0, alto_m>0, entrada: {x, z}}` (los parámetros configurables están en `/configuracion`, P-20) | `200 AlmacenOut` | 422 (entrada fuera de límites, valores fuera de rango) |
-| GET | `/ubicaciones/arbol` | A S O C | | `200 [ZonaArbol {id, codigo, nombre, pasillos: [{id, codigo, ancho_m, estantes: [{id, codigo, largo_m, fondo_m, alto_m, niveles: [NivelOut]}]}]}]` | |
+| GET | `/ubicaciones/arbol` | A S O C | | `200 [ZonaArbol {id, codigo, nombre, descripcion, pasillos: [{id, zona_id, codigo, ancho_m, estantes: [{id, pasillo_id, codigo, largo_m, fondo_m, alto_m, niveles: [NivelArbol]}]}]}]` ordenado por código (niveles por número); `NivelArbol = NivelOut + {carga_kg, carga_m3, ocupacion_pct, color}` con `ocupacion_pct` redondeado a 1 decimal y `color` según RN-11 (sin agregados por estante/pasillo/zona: los da `/dashboard`) | |
 | GET / POST | `/ubicaciones/zonas` | GET: A S O C; POST: A | `ZonaCreate {codigo, nombre, descripcion?}` | `200 [ZonaOut]` / `201 ZonaOut` | 409 código duplicado; 422 |
 | PATCH / DELETE | `/ubicaciones/zonas/{id}` | A | `ZonaUpdate` | `200 ZonaOut` / `204` | 404; 409 `"La zona tiene pasillos; elimínelos primero"` |
 | GET / POST | `/ubicaciones/pasillos` | GET: A S O C; POST: A | `?zona_id=` / `PasilloCreate {zona_id, codigo, ancho_m>0}` | `200 [PasilloOut]` / `201` | 404 zona inexistente (AC-09); 409; 422 |
@@ -151,6 +151,14 @@ El `username` se normaliza a minúsculas y sin espacios al crear (igual que en e
 | DELETE | `/ubicaciones/niveles/{id}` | A | | `204` | 404; 409 `"El nivel tiene movimientos; desactívelo en su lugar"` |
 
 `NivelOut {id, estante_id, numero, alto_m, capacidad_kg, capacidad_m3, activo, ruta: "Zona A › Pasillo 1 › Estante E3 › Nivel 2"}`.
+Decisiones del PR de almacén y configuración: `GET /almacen` responde `404 "El almacén aún no está
+configurado"` si faltara la fila (la migración la crea); `PUT /almacen` la repone. Los códigos de
+zona, pasillo y estante se guardan en mayúsculas. Cuerpos `PATCH` con `null` en un campo no anulable
+se ignoran (solo `descripcion` de zona admite `null`). El 409 de capacidad (P-12) lleva
+`niveles_excedidos`; un nivel con una fila de `inventario` (aunque sea con cantidad 0) no se
+borra (409 `"El nivel tiene movimientos; ..."`), y la FK desde `movimientos` da el mismo 409 cuando
+exista. Hasta que exista el módulo de movimientos, `GET /ubicaciones/niveles/{id}` devuelve
+`ultimos_movimientos: []`.
 Todo cambio de estructura deja el layout publicado potencialmente desactualizado (AC-55, ver
 `/almacen/layout/sincronizacion`).
 

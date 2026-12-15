@@ -1,3 +1,21 @@
+from app.models.almacen import Almacen
+from app.models.configuracion import Configuracion
+from app.models.estante import Estante
+from app.models.inventario import Inventario
+from app.models.nivel import Nivel
+from app.models.pasillo import Pasillo
+from app.models.producto import Producto
 from app.models.usuario import Usuario
+from app.models.zona import Zona
 
-__all__ = ["Usuario"]
+__all__ = [
+    "Almacen",
+    "Configuracion",
+    "Estante",
+    "Inventario",
+    "Nivel",
+    "Pasillo",
+    "Producto",
+    "Usuario",
+    "Zona",
+]

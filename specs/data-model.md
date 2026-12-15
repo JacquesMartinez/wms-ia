@@ -224,7 +224,7 @@ No se borran usuarios (tienen movimientos): se desactivan. Índices: el UNIQUE d
 | actualizado_en | timestamptz | sí | | |
 | actualizado_por | integer | sí | | FK `usuarios.id` |
 
-La crea el seed. Origen de coordenadas (0,0) en la esquina de la entrada (skill escena-3d-almacen).
+La crea la migración 0002 con 40 × 25 × 8 m y entrada en (0, 12) (los mismos valores del seed, que no la duplica), así que existe aunque no se corra el seed; `PUT /almacen` la edita y, si faltara, la vuelve a crear. Origen de coordenadas (0,0) en la esquina de la entrada (skill escena-3d-almacen).
 El admin registra aquí las medidas y la entrada (P-13); las posiciones de zonas, pasillos y
 estantes las propone la IA en el layout. Los parámetros configurables (factor de reposición, ancho
 mínimo de pasillo, ventana de rotación) **no** viven aquí: están en `configuracion` (P-20).
@@ -243,7 +243,8 @@ mínimo de pasillo, ventana de rotación) **no** viven aquí: están en `configu
 La crea la migración con los valores por defecto (`INSERT ... (id) VALUES (1)`), así existe aunque
 no se corra el seed. Solo el admin la lee y la cambia por la API (`GET/PUT /configuracion`); los
 servicios internos (`alerta_service`/`reporte_service`, `layout_service`, rotación ABC y las
-herramientas MCP) leen la fila directamente con `configuracion_service.obtener(db)`. No se borra ni
+herramientas MCP) leen la fila directamente con `configuracion_service.obtener_configuracion(db)`
+(alias `obtener`; si la fila faltara, la repone con los valores por defecto). No se borra ni
 se inserta otra fila. El rol `wms_lectura` (MCP) tiene `SELECT` sobre esta tabla.
 
 ### zonas
@@ -315,6 +316,8 @@ nunca tuvo movimientos (FK RESTRICT -> 409).
 | activo | boolean | no | true | baja lógica; solo si el stock total es 0 |
 | creado_en | timestamptz | no | now() | |
 | actualizado_en | timestamptz | sí | | |
+
+La migración 0004 crea la tabla (sin el índice GIN, que llega con el módulo de productos) porque `inventario` la referencia por FK y la ocupación necesita `peso_kg` y `volumen_m3`.
 
 Índices: `ux_productos_sku`, `ix_productos_categoria`; en PostgreSQL además
 `ix_productos_nombre_trgm` GIN (`nombre gin_trgm_ops`) para `ILIKE '%texto%'` (AC-29, búsqueda < 2 s;
