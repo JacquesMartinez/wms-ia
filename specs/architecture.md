@@ -236,8 +236,11 @@ Proyecto Easypanel "wms"
 
 Variables de entorno (documentadas en `.env.example`, sin valores reales):
 `DATABASE_URL` (rol `wms_app`), `MCP_DATABASE_URL` (rol `wms_lectura`), `JWT_SECRET`,
-`JWT_EXPIRA_MIN=480`, `LLM_PROVIDER=openrouter|mock`, `LLM_BASE_URL=https://openrouter.ai/api/v1`,
+`JWT_EXPIRA_MIN=480`, `LLM_PROVIDER=openrouter|ollama|mock`, `LLM_BASE_URL=https://openrouter.ai/api/v1`,
 `LLM_MODEL`, `LLM_API_KEY`, `LLM_TIMEOUT_S=30`, `CHAT_LIMITE_POR_MINUTO=20`, `LOG_LEVEL`.
+`CORS_ORIGINS` (orígenes permitidos separados por coma, sin `*`; en producción el dominio del
+frontend, aunque con el proxy de nginx las llamadas son del mismo origen) y `OLLAMA_BASE_URL`
+(solo con `LLM_PROVIDER=ollama`, desarrollo local).
 El rol `wms_lectura` se crea en una migración (solo PostgreSQL) con la contraseña tomada de una
 variable de entorno.
 
