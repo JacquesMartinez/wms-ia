@@ -91,7 +91,10 @@ def test_put_almacen_entrada_fuera_de_limites_tiene_mensaje_en_espanol(
     client: TestClient, headers, almacen
 ) -> None:
     r = client.put(URL, json={**VALIDO, "entrada": {"x": 99, "z": 0}}, headers=headers("admin"))
-    assert r.json()["detail"][0]["msg"] == "La entrada debe estar dentro de los límites del almacén"
+    assert (
+        r.json()["errores"][0]["mensaje"]
+        == "La entrada debe estar dentro de los límites del almacén"
+    )
 
 
 @pytest.mark.parametrize(

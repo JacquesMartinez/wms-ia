@@ -204,7 +204,7 @@ def test_ac_10_capacidad_cero_o_negativa_da_422(
         headers=admin_h,
     )
     assert r.status_code == 422
-    assert r.json()["detail"][0]["msg"] == "La capacidad debe ser mayor que cero"
+    assert r.json()["errores"][0]["mensaje"] == "La capacidad debe ser mayor que cero"
 
 
 def test_ac_10_patch_con_capacidad_no_positiva_da_422(
@@ -283,6 +283,7 @@ def test_desactivar_nivel_vacio_y_reactivarlo(client: TestClient, admin_h, crear
 def test_ac_59_reducir_capacidad_kg_bajo_la_carga_da_409_y_no_cambia(
     client: TestClient, admin_h, crear_nivel, poner_stock, db: Session
 ) -> None:
+    """No probado con PostgreSQL concurrente: SQLite ignora el FOR UPDATE del nivel."""
     nivel = crear_nivel(capacidad_kg=100, capacidad_m3=10)
     poner_stock(nivel, 80)  # 80 kg de carga
     r = client.patch(f"{U}/niveles/{nivel.id}", json={"capacidad_kg": 60}, headers=admin_h)

@@ -12,8 +12,10 @@ Alto = decimal_positivo("El alto", 6, 2)
 
 
 def _coordenada(valor: Decimal) -> Decimal:
-    if not valor.is_finite() or valor < 0 or valor >= Decimal(10) ** 6:
+    if not valor.is_finite() or valor < 0:
         raise PydanticCustomError("coordenada", "La coordenada de la entrada debe ser 0 o mayor")
+    if valor >= Decimal(10) ** 6:
+        raise PydanticCustomError("coordenada", "La coordenada de la entrada es demasiado grande")
     if -int(valor.as_tuple().exponent) > 2:
         raise PydanticCustomError("coordenada", "La entrada admite como máximo 2 decimales")
     return valor

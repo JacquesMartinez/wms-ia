@@ -12,7 +12,7 @@ from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -32,6 +32,10 @@ ROLES = ("admin", "supervisor", "operario", "consulta")
 PASSWORD = "Clave-segura-1"
 
 
+def _activar_fk(conexion, _) -> None:  # type: ignore[no-untyped-def]
+    conexion.execute("PRAGMA foreign_keys=ON")  # data-model.md: FK activas en SQLite de pruebas
+
+
 @pytest.fixture
 def db() -> Iterator[Session]:
     engine = create_engine(
@@ -39,6 +43,7 @@ def db() -> Iterator[Session]:
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
+    event.listen(engine, "connect", _activar_fk)
     Base.metadata.create_all(engine)
     session = sessionmaker(bind=engine, expire_on_commit=False)()
     try:

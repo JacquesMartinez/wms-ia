@@ -16,7 +16,7 @@ NO_ADMIN = ["supervisor", "operario", "consulta"]
 
 
 def _mensajes(r) -> list[str]:
-    return [e["msg"] for e in r.json()["detail"]]
+    return [e["mensaje"] for e in r.json()["errores"]]
 
 
 def test_ac_77_valores_por_defecto(client: TestClient, headers) -> None:

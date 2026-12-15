@@ -159,6 +159,12 @@ class ContenidoNivel(BaseModel):
     cantidad: DecimalJson
 
 
+class MovimientoResumen(BaseModel):
+    """Marcador: se completa con MovimientoOut cuando exista el módulo de movimientos."""
+
+    id: int
+
+
 class NivelDetalle(BaseModel):
     nivel: NivelOut
     contenido: list[ContenidoNivel]
@@ -166,4 +172,4 @@ class NivelDetalle(BaseModel):
     carga_m3: DecimalJson
     ocupacion_pct: DecimalJson
     color: str
-    ultimos_movimientos: list[dict] = Field(default_factory=list)
+    ultimos_movimientos: list[MovimientoResumen] = Field(default_factory=list)

@@ -158,8 +158,7 @@ se ignoran (solo `descripcion` de zona admite `null`). El 409 de capacidad (P-12
 `niveles_excedidos`; un nivel con una fila de `inventario` (aunque sea con cantidad 0) no se
 borra (409 `"El nivel tiene movimientos; ..."`), y la FK desde `movimientos` da el mismo 409 cuando
 exista. Hasta que exista el módulo de movimientos, `GET /ubicaciones/niveles/{id}` devuelve
-`ultimos_movimientos: []`. Errores 422 de `PUT /almacen`, `/configuracion` y niveles usan el
-formato estándar de FastAPI (`detail` = lista `{loc, msg, type}`) con `msg` en español.
+`ultimos_movimientos: []`.
 Todo cambio de estructura deja el layout publicado potencialmente desactualizado (AC-55, ver
 `/almacen/layout/sincronizacion`).
 

@@ -30,6 +30,7 @@ from app.schemas.ubicaciones import (
     PasilloArbol,
     PasilloCreate,
     PasilloUpdate,
+    ProductoRef,
     ZonaArbol,
     ZonaCreate,
     ZonaUpdate,
@@ -316,7 +317,9 @@ def detalle_nivel(db: Session, nivel_id: int) -> NivelDetalle:
     )
     return NivelDetalle(
         nivel=_salida_nivel(db, nivel),
-        contenido=[ContenidoNivel(producto=p, cantidad=c) for p, c in filas],  # type: ignore[arg-type]
+        contenido=[
+            ContenidoNivel(producto=ProductoRef.model_validate(p), cantidad=c) for p, c in filas
+        ],
         carga_kg=carga_kg,
         carga_m3=carga_m3,
         ocupacion_pct=pct,
