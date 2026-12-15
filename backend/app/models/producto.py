@@ -38,6 +38,12 @@ class Producto(Base):
             postgresql_using="gin",
             postgresql_ops={"nombre": "gin_trgm_ops"},
         ),
+        Index(
+            "ix_productos_sku_trgm",
+            "sku",
+            postgresql_using="gin",
+            postgresql_ops={"sku": "gin_trgm_ops"},
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

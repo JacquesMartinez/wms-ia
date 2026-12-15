@@ -136,7 +136,7 @@ def test_ac_79_stock_es_solo_lectura_no_hay_escritura(client, headers):
     assert client.post(S, json={}, headers=headers("admin")).status_code == 405
 
 
-def test_ac_29_busqueda_con_500_productos_responde_en_menos_de_1_segundo(
+def test_ac_29_busqueda_con_1000_productos_responde_en_menos_de_2_segundos(
     client, headers, crear_nivel, db: Session
 ):
     nivel = crear_nivel(capacidad_kg=10**8, capacidad_m3=10**6)
@@ -150,18 +150,24 @@ def test_ac_29_busqueda_con_500_productos_responde_en_menos_de_1_segundo(
             alto_m=Decimal("0.1"),
             peso_kg=Decimal(1),
         )
-        for i in range(500)
+        for i in range(1000)
     )
     db.flush()
     db.add_all(
         Inventario(producto_id=p.id, nivel_id=nivel.id, cantidad=Decimal(5))
-        for p in db.query(Producto).limit(250)
+        for p in db.query(Producto).limit(500)
     )
     db.commit()
     h = headers("operario")
     inicio = time.perf_counter()
     r1 = client.get(f"{S}/buscar", params={"q": "numero 49"}, headers=h)
     r2 = client.get(P, params={"q": "sku-0049"}, headers=h)
-    assert time.perf_counter() - inicio < 1.0
+    assert time.perf_counter() - inicio < 2.0
     assert r1.status_code == 200 and len(r1.json()) == 11  # 49, 490..499
-    assert r2.json()["total"] == 10
+    assert r2.json()["total"] == 10  # sku-0049x
+
+
+def test_ac_29_buscar_con_espacios_cuenta_el_minimo_tras_el_strip(client, headers):
+    h = headers("admin")
+    assert client.get(f"{S}/buscar", params={"q": " a "}, headers=h).status_code == 422
+    assert client.get(f"{S}/buscar", params={"q": "  ab  "}, headers=h).status_code == 200

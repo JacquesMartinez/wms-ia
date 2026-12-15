@@ -1,4 +1,4 @@
-"""indice GIN pg_trgm sobre productos.nombre (AC-29); solo PostgreSQL
+"""indices GIN pg_trgm sobre productos.nombre y productos.sku (AC-29); solo PostgreSQL
 
 Revision ID: 0005
 Revises: 0004
@@ -24,8 +24,10 @@ def upgrade() -> None:
         return
     op.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
     op.execute("CREATE INDEX ix_productos_nombre_trgm ON productos USING gin (nombre gin_trgm_ops)")
+    op.execute("CREATE INDEX ix_productos_sku_trgm ON productos USING gin (sku gin_trgm_ops)")
 
 
 def downgrade() -> None:
     if _es_postgres():
+        op.execute("DROP INDEX IF EXISTS ix_productos_sku_trgm")
         op.execute("DROP INDEX IF EXISTS ix_productos_nombre_trgm")
