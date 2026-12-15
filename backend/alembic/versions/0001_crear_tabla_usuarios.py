@@ -26,7 +26,9 @@ def upgrade() -> None:
         sa.Column("password_hash", sa.String(length=255), nullable=False),
         sa.Column("rol", sa.String(length=20), nullable=False),
         sa.Column("activo", sa.Boolean(), server_default=sa.true(), nullable=False),
-        sa.Column("creado_en", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "creado_en", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.Column("actualizado_en", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
             "rol IN ('admin','supervisor','operario','consulta')", name="ck_usuarios_rol"
