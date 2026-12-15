@@ -1,6 +1,6 @@
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { OcupacionZona } from '../../api/dashboard'
-import { HEX_COLOR, num, pct1 } from './utils'
+import { HEX_COLOR, kg, m3, pct1 } from './utils'
 
 interface Punto {
   nombre: string
@@ -15,8 +15,8 @@ function Detalle({ active, payload }: { active?: boolean; payload?: ReadonlyArra
     <div className="rounded-lg border border-slate-200 bg-white p-3 text-sm shadow">
       <p className="font-semibold">{z.zona.nombre}</p>
       <p>{pct1(z.pct)}</p>
-      <p>{num(z.carga_kg)} / {num(z.capacidad_kg)} kg</p>
-      <p>{num(z.carga_m3)} / {num(z.capacidad_m3)} m³</p>
+      <p>{kg(z.carga_kg)} / {kg(z.capacidad_kg)}</p>
+      <p>{m3(z.carga_m3)} / {m3(z.capacidad_m3)}</p>
     </div>
   )
 }
@@ -49,7 +49,7 @@ export function GraficoZonas({ zonas }: { zonas: OcupacionZona[] }) {
           <ul aria-label="Detalle por zona" className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
             {zonas.map((z) => (
               <li key={z.zona.id} data-color={z.color}>
-                {z.zona.nombre}: {pct1(z.pct)} ({num(z.carga_kg)} kg · {num(z.carga_m3)} m³)
+                {z.zona.nombre}: {pct1(z.pct)} ({kg(z.carga_kg)} · {m3(z.carga_m3)})
               </li>
             ))}
           </ul>

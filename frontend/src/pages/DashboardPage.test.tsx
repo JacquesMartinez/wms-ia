@@ -75,6 +75,20 @@ describe('DashboardPage', () => {
     expect(screen.getByRole('img', { name: /ocupación por zona/i })).toBeInTheDocument()
   })
 
+  it('formatea miles y decimales de forma uniforme', async () => {
+    iniciarSesion(usuario('consulta'))
+    const d = datos()
+    d.ocupacion_por_zona[0] = { ...d.ocupacion_por_zona[0], carga_kg: 6723.825, capacidad_kg: 11468.7 }
+    d.bajo_minimo[0] = { ...d.bajo_minimo[0], stock_total: 13051, stock_minimo: 8155 }
+    responder(d)
+    renderApp('/')
+    const lista = await screen.findByRole('list', { name: 'Detalle por zona' })
+    expect(lista).toHaveTextContent('6.723,83 kg')
+    const alertas = screen.getByRole('region', { name: 'Alertas de stock mínimo' })
+    expect(within(alertas).getByText('13.051')).toBeInTheDocument()
+    expect(within(alertas).getByText('8.155')).toBeInTheDocument()
+  })
+
   it('muestra la tabla de alertas y los últimos movimientos', async () => {
     iniciarSesion(usuario('supervisor'))
     responder(datos())
