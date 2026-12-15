@@ -6,6 +6,10 @@ Los movimientos se crean por `movimiento_service.crear` (RN-01, RN-03, RN-05) co
 en los últimos 30 días (parámetro interno `fecha`, no expuesto en la API) y se generan una sola
 vez: la marca es el motivo "Seed demo: ..." (o "Seed volumen: ..." con --volumen).
 
+Si una corrida se interrumpe, la siguiente retoma los movimientos que faltan (cada motivo lleva
+su índice en el plan: "Seed demo #00012: ..."). Si la BD tiene zonas A/B/C o SKU demo que el seed
+no creó, aborta sin escribir nada.
+
 TODO (PR 13, tabla de layouts): publicar aquí el layout 3D generado con el generador
 determinista a partir de `geometria_demo()`. La tabla aún no existe y este script no la crea.
 """
@@ -18,7 +22,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.db import SessionLocal
@@ -35,6 +39,7 @@ from app.models.zona import Zona
 from app.schemas.movimientos import EntradaCreate, SalidaCreate, TrasladoCreate
 from app.seed_catalogo import PRODUCTOS, USUARIOS_DEMO, ZONAS
 from app.seed_plan import OBJETIVOS, Evento, NivelSim, Plan, ProdSim
+from app.seed_verificacion import ConflictoSeed, conflictos_productos, conflictos_zona
 from app.services import movimiento_service
 
 SEMILLA = 20261215
@@ -46,6 +51,10 @@ VOLUMEN = {"productos": 5000, "movimientos": 50_000, "niveles": 1980}
 DIAS = 30
 MARCA_DEMO = "Seed demo"
 MARCA_VOLUMEN = "Seed volumen"
+AVISO_VOLUMEN = (
+    "--volumen es solo para una BD de rendimiento: sus niveles no caben en el almacén de "
+    "40 x 25 m y no se podrá publicar un layout válido (RN-10) con ellos"
+)
 
 
 @dataclass
@@ -173,11 +182,16 @@ def asegurar_estructura(db: Session, resumen: Resumen) -> None:
     db.commit()
 
 
-def asegurar_estructura_volumen(db: Session, resumen: Resumen, niveles: int) -> None:
-    """3 zonas V1..V3 con capacidad holgada; el número de estantes se ajusta a `niveles`."""
+def _dim_volumen(niveles: int) -> tuple[int, int]:
+    """(pasillos por zona, estantes por pasillo) para ~`niveles` niveles en 3 zonas."""
     estantes = max(3, -(-niveles // NIVELES_POR_ESTANTE))
     pasillos = max(1, min(10, estantes // 22))
-    por_pasillo = max(1, -(-estantes // (3 * pasillos)))
+    return pasillos, max(1, -(-estantes // (3 * pasillos)))
+
+
+def asegurar_estructura_volumen(db: Session, resumen: Resumen, niveles: int) -> None:
+    """3 zonas V1..V3 con capacidad holgada; el número de estantes se ajusta a `niveles`."""
+    pasillos, por_pasillo = _dim_volumen(niveles)
     for i in range(1, 4):
         _crear_zona(db, resumen, f"V{i}", f"Volumen {i}", (2000, "6.000"), (pasillos, por_pasillo))
     db.commit()
@@ -197,13 +211,6 @@ def niveles_de(db: Session, codigos_zona: Sequence[str]) -> list[tuple[Nivel, in
 
 
 # --- Productos y movimientos ---
-
-
-def _marcado(db: Session, marca: str) -> bool:
-    return (
-        db.scalar(select(Movimiento.id).where(Movimiento.motivo.like(f"{marca}%")).limit(1))
-        is not None
-    )
 
 
 def _minimos(plan: Plan, rng: random.Random, bajos: int) -> list[Decimal]:
@@ -277,10 +284,37 @@ def _ejecutar_eventos(
     """Crea los movimientos por el servicio, con fechas crecientes en los últimos 30 días."""
     inicio, total = ahora - timedelta(days=DIAS - 0.5), len(plan.eventos)
     motivos = {"ENTRADA": "recepción", "SALIDA": "despacho", "TRASLADO": "reubicación"}
+    hechos = _hechos(db, marca, total)
+    ultima = db.scalar(
+        select(func.max(Movimiento.fecha)).where(Movimiento.motivo.like(f"{marca} #%"))
+    )
+    creados = 0
     for k, ev in enumerate(plan.eventos):
-        fecha = inicio + (ahora - inicio) * ((k + rng.random() * 0.9) / total)
-        _crear(db, ev, ids, usuarios, f"{marca}: {motivos[ev.tipo]}", fecha)
-    return total
+        fecha = inicio + (ahora - inicio) * ((k + rng.random() * 0.9) / total)  # rng siempre avanza
+        if k < hechos:
+            continue
+        if ultima is not None:  # al retomar, las fechas nuevas no retroceden
+            fecha = max(fecha, ultima.replace(tzinfo=UTC) + timedelta(seconds=1))
+        _crear(db, ev, ids, usuarios, f"{marca} #{k:05d}: {motivos[ev.tipo]}", fecha)
+        creados += 1
+    return creados
+
+
+def _hechos(db: Session, marca: str, total: int) -> int:
+    """Cuántos movimientos del plan ya existen. Deben ser el prefijo 0..n-1 (se crean en orden)."""
+    antiguos = db.scalar(
+        select(func.count()).select_from(Movimiento).where(Movimiento.motivo.like(f"{marca}: %"))
+    )
+    if antiguos == total:  # siembra completa hecha con el formato sin índice (versión previa)
+        return total
+    motivos = db.scalars(select(Movimiento.motivo).where(Movimiento.motivo.like(f"{marca} #%")))
+    indices = sorted(int(m[len(marca) + 2 : len(marca) + 7]) for m in motivos)
+    if indices != list(range(len(indices))) or len(indices) > total:
+        raise ConflictoSeed(
+            f"Los movimientos '{marca}' existentes no son un prefijo del plan del seed "
+            f"({len(indices)} de {total}); no se puede retomar sin riesgo de duplicar"
+        )
+    return len(indices)
 
 
 def _crear(
@@ -322,12 +356,9 @@ def _sembrar_dataset(
     movimientos: int,
     bajos: int,
     ahora: datetime,
-    rng: random.Random,
+    semilla: int,
 ) -> None:
-    if _marcado(db, marca):
-        resumen.avisos.append(f"Movimientos '{marca}' ya existían: no se generaron de nuevo")
-        _crear_productos(db, resumen, filas, None)
-        return
+    rng = random.Random(semilla)
     prods = [
         ProdSim(
             float(f["peso_kg"]),
@@ -348,7 +379,54 @@ def _sembrar_dataset(
         "productos": [productos[f["sku"]].id for f in filas],
         "niveles": [n.id for n, _ in niveles],
     }
-    resumen.sumar("movimientos", _ejecutar_eventos(db, plan, ids, usuarios, marca, ahora, rng))
+    nuevos = _ejecutar_eventos(db, plan, ids, usuarios, marca, ahora, rng)
+    resumen.sumar("movimientos", nuevos)
+    if nuevos and nuevos < len(plan.eventos):
+        resumen.avisos.append(f"Se retomó una siembra '{marca}' interrumpida: {nuevos} nuevos")
+
+
+@dataclass
+class _DatosVolumen:
+    escala: float
+    niveles: int
+    filas: list[dict]
+    zonas_producto: list[int]
+    movimientos: int
+
+
+def _preparar_volumen(escala: float) -> _DatosVolumen:
+    n_productos = max(10, round(VOLUMEN["productos"] * escala))
+    rng = random.Random(SEMILLA + 1)
+    filas = _filas_volumen(rng, n_productos)
+    return _DatosVolumen(
+        escala,
+        max(9, round(VOLUMEN["niveles"] * escala)),
+        filas,
+        [rng.randrange(3) for _ in filas],
+        max(30, round(VOLUMEN["movimientos"] * escala)),
+    )
+
+
+def verificar_conflictos(db: Session, volumen: _DatosVolumen | None) -> None:
+    """Aborta (sin escribir nada) si hay zonas o SKU previos que el seed no creó."""
+    problemas = []
+    estructura = (PASILLOS_POR_ZONA, ESTANTES_POR_PASILLO, NIVELES_POR_ESTANTE)
+    for codigo, nombre, cap_kg, cap_m3 in ZONAS:
+        problemas += conflictos_zona(db, codigo, nombre, (cap_kg, cap_m3), estructura, MARCA_DEMO)
+    problemas += conflictos_productos(db, _filas_demo())
+    if volumen:
+        pasillos, por_pasillo = _dim_volumen(volumen.niveles)
+        for i in range(1, 4):
+            problemas += conflictos_zona(
+                db, f"V{i}", f"Volumen {i}", (2000, "6.000"),
+                (pasillos, por_pasillo, NIVELES_POR_ESTANTE), MARCA_VOLUMEN,
+            )  # fmt: skip
+        problemas += conflictos_productos(db, volumen.filas)
+    if problemas:
+        detalle = "\n  - ".join(problemas)
+        raise ConflictoSeed(
+            f"El seed no escribió nada porque hay datos previos que no creó:\n  - {detalle}"
+        )
 
 
 def ejecutar(
@@ -356,38 +434,27 @@ def ejecutar(
 ) -> Resumen:
     """Siembra el demo (siempre) y, con `volumen` (escala 1.0 = architecture.md), el volumen."""
     ahora = ahora or datetime.now(UTC)
-    rng, resumen = random.Random(SEMILLA), Resumen()
+    datos_volumen = _preparar_volumen(volumen) if volumen else None
+    verificar_conflictos(db, datos_volumen)
+    resumen = Resumen()
     usuarios = asegurar_usuarios(db, resumen)
     asegurar_almacen(db)
     asegurar_estructura(db, resumen)
     _sembrar_dataset(
         db, resumen, usuarios, marca=MARCA_DEMO, niveles=niveles_de(db, [z[0] for z in ZONAS]),
         filas=_filas_demo(), zonas_producto=[p.zona for p in PRODUCTOS],
-        movimientos=MOVIMIENTOS_DEMO, bajos=8, ahora=ahora, rng=rng,
+        movimientos=MOVIMIENTOS_DEMO, bajos=8, ahora=ahora, semilla=SEMILLA,
     )  # fmt: skip
-    if volumen:
-        _volumen(db, resumen, usuarios, volumen, ahora, rng)
+    if datos_volumen:
+        resumen.avisos.append(AVISO_VOLUMEN)
+        asegurar_estructura_volumen(db, resumen, datos_volumen.niveles)
+        _sembrar_dataset(
+            db, resumen, usuarios, marca=MARCA_VOLUMEN,
+            niveles=niveles_de(db, ["V1", "V2", "V3"]), filas=datos_volumen.filas,
+            zonas_producto=datos_volumen.zonas_producto, movimientos=datos_volumen.movimientos,
+            bajos=max(5, len(datos_volumen.filas) // 100), ahora=ahora, semilla=SEMILLA + 2,
+        )  # fmt: skip
     return resumen
-
-
-def _volumen(
-    db: Session,
-    resumen: Resumen,
-    usuarios: dict[str, Usuario],
-    escala: float,
-    ahora: datetime,
-    rng: random.Random,
-) -> None:
-    n_productos = max(10, round(VOLUMEN["productos"] * escala))
-    asegurar_estructura_volumen(db, resumen, max(9, round(VOLUMEN["niveles"] * escala)))
-    filas = _filas_volumen(rng, n_productos)
-    _sembrar_dataset(
-        db, resumen, usuarios, marca=MARCA_VOLUMEN,
-        niveles=niveles_de(db, ["V1", "V2", "V3"]), filas=filas,
-        zonas_producto=[rng.randrange(3) for _ in filas],
-        movimientos=max(30, round(VOLUMEN["movimientos"] * escala)),
-        bajos=max(5, n_productos // 100), ahora=ahora, rng=rng,
-    )  # fmt: skip
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -399,7 +466,11 @@ def main(argv: list[str] | None = None) -> int:
     )  # fmt: skip
     args = p.parse_args(argv)
     with SessionLocal() as db:
-        resumen = ejecutar(db, volumen=args.volumen)
+        try:
+            resumen = ejecutar(db, volumen=args.volumen)
+        except ConflictoSeed as error:
+            print(f"ERROR: {error}", file=sys.stderr)
+            return 2
     for aviso in resumen.avisos:
         print(f"AVISO: {aviso}", file=sys.stderr)
     print("Creado:", resumen.creados or "nada nuevo (ya estaba sembrado)")

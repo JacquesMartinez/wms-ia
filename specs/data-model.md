@@ -533,7 +533,11 @@ borra lo existente. Un usuario demo que ya exista (p. ej. un `admin` creado a ma
   `movimiento_service.crear(..., fecha=...)`, es decir con RN-01, RN-03 y RN-05. El parámetro
   `fecha` es de uso interno del seed: los esquemas de la API siguen rechazando `fecha` (RN-05) y los
   routers nunca la pasan. Las entradas/salidas las firma `operario`, los traslados `supervisor`.
-  Los movimientos se generan una sola vez (marca: motivo que empieza por `Seed demo`).
+  Cada motivo lleva su índice en el plan (`Seed demo #00012: despacho`): si una corrida se
+  interrumpe, la siguiente retoma los que faltan; si los existentes no son un prefijo del plan, falla
+  con un mensaje claro. Antes de escribir, el seed aborta (código 2, sin tocar nada) si las zonas
+  A/B/C ya existen con estructura, medidas, capacidades o stock que no creó, o si un SKU demo
+  existe inactivo o con otros datos.
 - Reparto de ocupación (RN-11): 36 niveles verdes, 12 amarillos y 6 rojos; 8 productos quedan
   bajo su stock mínimo (RN-06). Los niveles rojos no se mueven tras la carga inicial.
 - **Layout publicado**: pendiente. La tabla de layouts llega en el PR 13; el seed lleva un
@@ -541,4 +545,6 @@ borra lo existente. Un usuario demo que ya exista (p. ej. un `admin` creado a ma
 - `--volumen [ESCALA]` añade, además del demo, datos de rendimiento: 5000 productos `VOL-xxxxx`,
   50 000 movimientos (`Seed volumen`) y ~1980 niveles en las zonas `V1..V3` (capacidad 2000 kg y
   6 m³), AC-29, AC-33, AC-44, AC-48 y AC-49. `ESCALA` multiplica esas cifras (por defecto 1; las
-  pruebas usan 0,01). No dibuja un almacén físico coherente (solo para medir tiempos).
+  pruebas usan 0,01). **Solo para una BD de rendimiento**: esos niveles no caben en el almacén de 40 × 25 m, así que
+  no se podrá publicar un layout válido (RN-10) con ellos; el seed lo avisa en la salida. No lo
+  use en la BD del demo.

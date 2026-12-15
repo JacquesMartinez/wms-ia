@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app import seed
@@ -147,3 +147,98 @@ def test_volumen_escalado_es_idempotente_y_no_rompe_reglas(db: Session) -> None:
     seed.ejecutar(db, volumen=0.01)
     assert (_contar(db, Producto), _contar(db, Movimiento)) == (productos, movimientos)
     assert not db.scalar(select(Inventario.cantidad).where(Inventario.cantidad < 0))
+
+
+# --- Servicio, interrupciones, conflictos y volumen ---
+
+
+def _estado(db: Session) -> tuple[list, list]:
+    inv = sorted((i.producto_id, i.nivel_id, i.cantidad) for i in db.scalars(select(Inventario)))
+    movs = sorted(
+        (m.producto_id, m.tipo, m.cantidad, m.motivo) for m in db.scalars(select(Movimiento))
+    )
+    return inv, movs
+
+
+def test_seed_crea_los_movimientos_por_el_servicio(db: Session, monkeypatch) -> None:
+    llamadas = []
+    original = seed.movimiento_service.crear
+
+    def espia(*args, **kwargs):  # type: ignore[no-untyped-def]
+        llamadas.append(kwargs.get("fecha"))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(seed.movimiento_service, "crear", espia)
+    seed.ejecutar(db)
+    assert len(llamadas) == _contar(db, Movimiento) == seed.MOVIMIENTOS_DEMO
+    assert all(f is not None for f in llamadas)
+
+
+def test_seed_retoma_una_corrida_interrumpida_sin_duplicar(db: Session, monkeypatch) -> None:
+    original = seed.movimiento_service.crear
+    contador = {"n": 0}
+
+    def falla_a_los_100(*args, **kwargs):  # type: ignore[no-untyped-def]
+        contador["n"] += 1
+        if contador["n"] > 100:
+            raise RuntimeError("corte simulado")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(seed.movimiento_service, "crear", falla_a_los_100)
+    with pytest.raises(RuntimeError):
+        seed.ejecutar(db)
+    assert _contar(db, Movimiento) == 100
+    monkeypatch.setattr(seed.movimiento_service, "crear", original)
+    resumen = seed.ejecutar(db)
+    assert _contar(db, Movimiento) == seed.MOVIMIENTOS_DEMO
+    assert resumen.creados["movimientos"] == seed.MOVIMIENTOS_DEMO - 100
+    assert any("retomó" in a for a in resumen.avisos)
+    # Mismo resultado que una corrida limpia
+    limpio = _estado(db)
+    assert len({m.motivo for m in db.scalars(select(Movimiento))}) == seed.MOVIMIENTOS_DEMO
+    assert limpio[0] and all(c >= 0 for _, _, c in limpio[0])
+    assert seed.ejecutar(db).creados == {}
+
+
+def test_seed_con_movimientos_no_contiguos_falla_con_mensaje_claro(db: Session) -> None:
+    seed.ejecutar(db)
+    db.execute(
+        update(Movimiento)
+        .where(Movimiento.motivo.like("Seed demo #00005%"))
+        .values(motivo="Seed demo #09999: hueco")  # Core: el ORM bloquea el UPDATE (RN-04)
+    )
+    db.commit()
+    with pytest.raises(seed.ConflictoSeed, match="prefijo"):
+        seed.ejecutar(db)
+
+
+def test_seed_aborta_si_una_zona_tiene_estructura_ajena(db: Session) -> None:
+    db.add(Zona(codigo="A", nombre="Zona manual"))
+    db.commit()
+    with pytest.raises(seed.ConflictoSeed, match="Zona 'A'"):
+        seed.ejecutar(db)
+    assert _contar(db, Usuario) == 0 and _contar(db, Producto) == 0  # no tocó nada
+
+
+def test_seed_aborta_si_la_zona_tiene_stock_ajeno(db: Session, crear_nivel, poner_stock) -> None:
+    nivel = crear_nivel(zona="A", pasillo="P1", estante="E1", numero=1)
+    poner_stock(nivel, 5, sku="MANUAL-1")
+    with pytest.raises(seed.ConflictoSeed):
+        seed.ejecutar(db)
+    assert _contar(db, Usuario) == 0
+
+
+@pytest.mark.parametrize("cambio", [{"activo": False}, {"nombre": "Otro nombre"}])
+def test_seed_aborta_si_un_sku_demo_existe_inactivo_o_distinto(db: Session, cambio: dict) -> None:
+    fila = seed._filas_demo()[0]
+    db.add(Producto(**{**fila, **cambio}))
+    db.commit()
+    with pytest.raises(seed.ConflictoSeed, match="AUT-001"):
+        seed.ejecutar(db)
+    assert _contar(db, Usuario) == 0 and _contar(db, Movimiento) == 0
+
+
+def test_volumen_avisa_que_es_solo_para_bd_de_rendimiento(db: Session) -> None:
+    resumen = seed.ejecutar(db, volumen=0.01)
+    assert any("solo para una BD de rendimiento" in a for a in resumen.avisos)
+    assert not any("rendimiento" in a for a in seed.ejecutar(db).avisos)
