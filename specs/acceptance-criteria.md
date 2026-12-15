@@ -2,6 +2,7 @@
 
 Fuente: `specs/outcome.md`, `CLAUDE.md` y `specs/business-rules.md` (RN-01..RN-12, fuente de las reglas de negocio y de las decisiones P-01..P-18 del director).
 Marca **(P-XX)**: AC modificado o nuevo por la decisión P-XX del director (2026-12-14). Los AC nuevos AC-57..AC-76 están al final del archivo, sin renumerar los existentes.
+Marca **(D-15)**: AC modificado o nuevo por las decisiones del director del 2026-12-15 (tabla `configuracion`, SSE con respaldo, estructura_hash, versiones archivadas, consulta sin acciones, resultado de sugerencia); reemplazan lo anterior donde choquen. AC nuevos AC-77..AC-81 al final.
 Convención HTTP (P-01): 400 para RN-01, RN-03 y AJUSTE inválido; 409 solo para conflictos de estado o unicidad; 422 para datos inválidos.
 Marca **[DERIVADO]**: comportamiento deducido de outcome.md, no literal; el director los confirmó en bloque el 2026-12-14 (AC-37, AC-41, AC-54, AC-55).
 Convenciones: IDs `AC-XX`; objetivos `O1..O8` = los 8 puntos de "En concreto, el usuario podrá" de outcome.md; indicadores `I1..I10` = filas de la tabla "Indicadores de éxito" en orden.
@@ -13,20 +14,20 @@ Convenciones: IDs `AC-XX`; objetivos `O1..O8` = los 8 puntos de "En concreto, el
 | O1 | Registrar y ubicar productos / jerarquía con capacidades | AC-07..AC-11, AC-29, AC-57..AC-60 |
 | O2 | Entradas, salidas, traslados e historial | AC-12..AC-23, AC-57, AC-58, AC-61, AC-62 |
 | O3 | Dashboard (ocupación, bajo mínimo, recientes) | AC-24..AC-28 |
-| O4 | Reportes disponibilidad y reposición, exportables | AC-30..AC-33, AC-56, AC-73 |
-| O5 | IA sugiere ubicación; usuario confirma | AC-34..AC-37, AC-70, AC-73 |
+| O4 | Reportes disponibilidad y reposición, exportables | AC-30..AC-33, AC-56, AC-73, AC-77 |
+| O5 | IA sugiere ubicación; usuario confirma | AC-34..AC-37, AC-70, AC-73, AC-80 |
 | O6 | Preguntas en lenguaje natural | AC-38..AC-41, AC-72 |
-| O7 | Almacén 3D | AC-42..AC-55, AC-63..AC-69, AC-71, AC-74..AC-76 |
-| O8 | Login y permisos por rol | AC-01..AC-06, AC-73 |
+| O7 | Almacén 3D | AC-42..AC-55, AC-63..AC-69, AC-71, AC-74..AC-76, AC-78, AC-79, AC-81 |
+| O8 | Login y permisos por rol | AC-01..AC-06, AC-73, AC-79 |
 | I1 Localizar producto < 30 s | AC-29 |
 | I2 Movimientos 100 % con usuario/fecha/cantidad/ubicación | AC-18 (y AC-12, AC-13, AC-15) |
 | I3 Cero quiebres no detectados | AC-26, AC-27 |
 | I4 Reportes < 1 min | AC-33 |
 | I5 IA 100 % basada en datos reales | AC-38, AC-39, AC-40 |
-| I6 100 % acciones no autorizadas rechazadas | AC-03, AC-04, AC-05, AC-11, AC-21, AC-52, AC-65, AC-73 |
-| I7 Modelo 3D = estructura registrada | AC-43, AC-51 |
+| I6 100 % acciones no autorizadas rechazadas | AC-03, AC-04, AC-05, AC-11, AC-21, AC-52, AC-65, AC-73, AC-77, AC-79 |
+| I7 Modelo 3D = estructura registrada | AC-43, AC-51, AC-78 |
 | I8 Encontrar y resaltar en 3D < 30 s | AC-44 |
-| I9 Actualización 3D tras movimiento | AC-48, AC-63 |
+| I9 Actualización 3D tras movimiento | AC-48, AC-63, AC-81 |
 | I10 Carga 3D < 10 s | AC-49 |
 
 ---
@@ -247,13 +248,14 @@ Feature: Movimientos
     Entonces recibe HTTP 422
 ```
 
-### AC-19 Movimientos inmutables (O2, RN-04) (P-06)
+### AC-19 Movimientos inmutables (O2, RN-04) (P-06, D-15)
 ```gherkin
   Scenario: Editar o borrar movimiento
     Dado un movimiento existente
-    Cuando cualquier rol, incluido consulta, intenta modificarlo o eliminarlo (PUT/PATCH/DELETE)
+    Cuando cualquier rol, incluido consulta, envía PUT, PATCH o DELETE a /api/v1/movimientos/{id}
     Entonces recibe HTTP 405 en todos los casos
     Y el movimiento permanece intacto
+    Y la prueba vive en backend/tests/test_movimientos.py (D-15)
 ```
 
 ### AC-20 Corrección con AJUSTE (O2, RN-12, RN-04) (P-01, P-08)
@@ -434,14 +436,15 @@ Feature: Sugerencia de ubicación
     Y ninguna sugerencia produce un error RN-03 al confirmarse
 ```
 
-### AC-36 Confirmación del usuario (O5, RN-07)
+### AC-36 Confirmación del usuario (O5, RN-07) (D-15)
 ```gherkin
   Scenario: Usuario confirma
     Dada una sugerencia mostrada
     Cuando el usuario (operario, supervisor o admin) la confirma
     Entonces se crea el movimiento con el usuario_id de quien confirma
+    Y la sugerencia queda como aceptada (AC-80)
   Scenario: Usuario rechaza o ignora
-    Cuando el usuario no confirma
+    Cuando el usuario no confirma o la ignora (AC-80)
     Entonces no se crea ningún movimiento
   Scenario: Consulta no confirma
     Cuando un usuario "consulta" intenta confirmar
@@ -588,13 +591,14 @@ Feature: Almacén 3D
     Entonces ve su contenido, su capacidad, la ocupación y sus últimos movimientos
 ```
 
-### AC-48 Actualización tras un movimiento (O7, I9) (P-02)
+### AC-48 Actualización tras un movimiento (O7, I9) (P-02, D-15)
 ```gherkin
   Scenario: Cambio visible
     Dada la vista 3D abierta
     Cuando se registra un movimiento que cambia la ocupación de un nivel
     Entonces el color y el contenido del nivel se actualizan en menos de 5 s sin recargar la página
-    Y la actualización llega solo por SSE en GET /api/v1/almacen/eventos; no se permite polling ni WebSocket (P-02)
+    Y la actualización llega por SSE en GET /api/v1/almacen/eventos; no se usa WebSocket
+    Y el polling cada 3 s solo existe como respaldo si SSE falla (AC-81, D-15)
     Y la reconexión tras un corte se rige por AC-63
 ```
 
@@ -671,18 +675,19 @@ Feature: Almacén 3D
     Y el borrador pasa la validación RN-10 o se informa por qué no
 ```
 
-### AC-55 [DERIVADO] Aviso de layout desactualizado (O7) (P-17)
+### AC-55 [DERIVADO] Aviso de layout desactualizado (O7) (P-17, D-15)
 ```gherkin
   Scenario: Estructura cambió tras la publicación
     Dado que se agregó un nivel activo no incluido en el layout publicado
     Cuando el admin abre la configuración del almacén
-    Entonces ve un aviso de que el layout está desactualizado y debe proponer uno nuevo
+    Entonces ve exactamente el aviso "Layout desactualizado: genera uno nuevo" (AC-78)
     # Otras causas de desactualización (cambio de estructura_hash) en AC-71 (P-17)
 ```
 
 ## Configuración de reposición (O4)
 
-### AC-56 Cantidad sugerida y factor configurable (O4, RN-06) (P-10)
+### AC-56 Cantidad sugerida y factor configurable (O4, RN-06) (P-10, D-15)
+<!-- D-15: cantidad a reponer = stock_minimo x factor_reposicion - stock_actual; el factor vive en la tabla configuracion (AC-77), editable con PUT /api/v1/configuracion; ya no existe /configuracion/reposicion. -->
 ```gherkin
 Feature: Cantidad sugerida de reposición
   Scenario: Cálculo normal
@@ -693,10 +698,10 @@ Feature: Cantidad sugerida de reposición
     Dado stock_minimo 10, stock actual 25 y factor 2
     Entonces la cantidad sugerida es 0 (nunca negativa)
   Scenario: Admin cambia el factor
-    Cuando un "admin" fija el factor en 3
+    Cuando un "admin" fija factor_reposicion en 3 con PUT /api/v1/configuracion
     Entonces el reporte siguiente usa 3 y el valor persiste
   Scenario: Factor inválido (P-10)
-    Cuando el admin envía un factor menor que 1 (por ejemplo 0,5 o 0)
+    Cuando el admin envía factor_reposicion menor que 1 (por ejemplo 0,5 o 0)
     Entonces recibe HTTP 422 con el mensaje "El factor de reposición debe ser mayor o igual a 1"
     Y el factor guardado no cambia
   Scenario: Factor límite
@@ -800,31 +805,31 @@ Feature: Tipo de cantidad
 
 ### Almacén 3D en tiempo real y versiones (O7)
 
-### AC-63 Reconexión SSE sin polling (O7, I9, P-02)
+### AC-63 Reconexión SSE sin polling mientras SSE funciona (O7, I9, P-02, D-15)
 ```gherkin
   Scenario: Corte de conexión
     Dada la vista 3D abierta con la conexión SSE activa
     Cuando se corta la conexión
     Entonces el cliente se reconecta a GET /api/v1/almacen/eventos
     Y pide el estado completo una sola vez al reconectar
-    Y no se hacen peticiones periódicas mientras la conexión está activa
+    Y no se hacen peticiones periódicas mientras la conexión SSE está activa (el respaldo de AC-81 solo actúa si SSE falla)
   Scenario: Verificación de no polling
     Cuando una prueba observa las peticiones de la vista 3D durante 60 s con la conexión activa
     Entonces no hay peticiones repetitivas a los endpoints de estado (solo la carga inicial y la conexión SSE)
 ```
 
-### AC-64 Estado archivado de solo lectura (O7, RN-09, P-04)
+### AC-64 Estado archivado de solo lectura (O7, RN-09, P-04, D-15)
 ```gherkin
   Scenario: Versión archivada
     Dado que el admin publicó un nuevo layout
     Cuando el admin consulta GET /api/v1/almacen/layout/versiones
     Entonces ve la versión anterior en estado "archivado"
-    Y puede abrirla en solo lectura
+    Y al abrirla con GET /api/v1/almacen/layout/{id} la ve en solo lectura (D-15)
   Scenario: Archivado no se modifica ni se restaura
     Cuando se intenta editar, publicar o restaurar una versión archivada
     Entonces la operación se rechaza (no existe el endpoint de restaurar; restaurar queda fuera del alcance por ahora)
   Scenario: Visibilidad solo para el admin
-    Cuando un supervisor, operario o consulta pide las versiones archivadas
+    Cuando un supervisor, operario o consulta pide GET /almacen/layout/versiones o GET /almacen/layout/{id} de una versión archivada
     Entonces recibe HTTP 403
 ```
 
@@ -858,7 +863,7 @@ Feature: Tipo de cantidad
     Y se muestra el aviso "No se encontró una ruta por los pasillos"
 ```
 
-### AC-68 Advertencias de layout no bloqueantes (O7, RN-10, P-15)
+### AC-68 Advertencias de layout no bloqueantes (O7, RN-10, P-15, D-15)
 ```gherkin
   Scenario Outline: Advertencia sin bloqueo
     Dado un borrador de layout válido según RN-10 con <situación>
@@ -869,16 +874,16 @@ Feature: Tipo de cantidad
     Ejemplos:
       | situación                                          |
       | un estante que no está pegado a su pasillo         |
-      | un pasillo más angosto que almacen.ancho_min_pasillo_m |
+      | un pasillo más angosto que configuracion.ancho_min_pasillo_m |
 ```
 
-### AC-69 Ancho mínimo de pasillo configurable (O7, P-15)
+### AC-69 Ancho mínimo de pasillo configurable (O7, P-15, D-15)
 ```gherkin
   Scenario: Valor por defecto
-    Dado un almacén sin configuración propia
-    Entonces almacen.ancho_min_pasillo_m vale 2,5 m
+    Dada la tabla configuracion sin modificar
+    Entonces configuracion.ancho_min_pasillo_m vale 2,5 m
   Scenario: Admin lo configura
-    Cuando un "admin" fija el ancho mínimo en 1,2 m
+    Cuando un "admin" fija ancho_min_pasillo_m en 1,2 con PUT /api/v1/configuracion (AC-77)
     Entonces un pasillo de 1,2 m no genera advertencia y el valor persiste
   Scenario: Valor inválido o sin permiso
     Cuando el admin envía un ancho mínimo <= 0
@@ -889,10 +894,10 @@ Feature: Tipo de cantidad
 
 ### IA y rotación (O5)
 
-### AC-70 Clasificación ABC por rotación (O5, P-16)
+### AC-70 Clasificación ABC por rotación (O5, P-16, D-15)
 ```gherkin
   Scenario: Clase por salidas en la ventana
-    Dado salidas de varios productos en los últimos almacen.dias_rotacion días (30 por defecto)
+    Dado salidas de varios productos en los últimos configuracion.ventana_rotacion_dias días (30 por defecto)
     Cuando se calcula la rotación
     Entonces el 20 % superior de salidas es clase A, el 30 % siguiente es B y el resto es C
     Y solo cuentan las salidas dentro de la ventana
@@ -900,12 +905,13 @@ Feature: Tipo de cantidad
     Cuando un producto no tiene salidas en la ventana
     Entonces es clase C
   Scenario: Ventana configurable
-    Cuando un "admin" cambia almacen.dias_rotacion
-    Entonces el cálculo siguiente usa la nueva ventana; un valor <= 0 da HTTP 422 y un no admin recibe HTTP 403
+    Cuando un "admin" cambia ventana_rotacion_dias con PUT /api/v1/configuracion
+    Entonces el cálculo siguiente usa la nueva ventana; un valor fuera de 1..365 da HTTP 422 y un no admin recibe HTTP 403 (AC-77)
 ```
 
-### AC-71 Desactualizado por conjunto de niveles o estructura_hash (O7, P-17)
+### AC-71 Desactualizado por conjunto de niveles o estructura_hash (O7, P-17, D-15)
 ```gherkin
+  # D-15: cada layout guarda estructura_hash = hash de zonas, pasillos, estantes y niveles con sus medidas (AC-78)
   Scenario Outline: Cambios que desactualizan el layout
     Dado un layout publicado
     Cuando el admin <cambio>
@@ -975,4 +981,87 @@ Feature: Tipo de cantidad
     Cuando el admin publica un nuevo layout
     Entonces llega un evento "layout" por SSE
     Y el cliente carga la nueva versión publicada sin recargar la página
+```
+
+## Decisiones del director del 2026-12-15 (AC nuevos)
+
+### AC-77 Tabla configuracion de una sola fila (O4, O7, O8, I6, D-15)
+```gherkin
+Feature: Configuración del sistema
+  Scenario: Valores por defecto
+    Dada la tabla configuracion (una sola fila)
+    Cuando un "admin" llama GET /api/v1/configuracion
+    Entonces recibe HTTP 200 con factor_reposicion = 2, ancho_min_pasillo_m = 2,5 y ventana_rotacion_dias = 30
+  Scenario: Admin actualiza
+    Cuando un "admin" envía PUT /api/v1/configuracion con valores válidos
+    Entonces recibe HTTP 200 y los valores persisten en la única fila
+  Scenario Outline: Valores fuera de rango
+    Cuando el admin envía <campo> = <valor>
+    Entonces recibe HTTP 422 y la configuración no cambia
+
+    Ejemplos:
+      | campo                 | valor |
+      | factor_reposicion     | 0,5   |
+      | ancho_min_pasillo_m   | 0     |
+      | ventana_rotacion_dias | 0     |
+      | ventana_rotacion_dias | 366   |
+  Scenario: Solo el admin
+    Cuando un supervisor, operario o consulta llama GET o PUT /api/v1/configuracion
+    Entonces recibe HTTP 403
+  Scenario: Ubicación única de los parámetros
+    Entonces los tres parámetros no existen en la tabla almacen, ni en PUT /almacen, ni en /configuracion/reposicion
+```
+
+### AC-78 Layout desactualizado por estructura_hash (O7, I7, P-17, D-15)
+```gherkin
+  Scenario: Hash guardado
+    Cuando se crea un layout
+    Entonces guarda estructura_hash, el hash de zonas, pasillos, estantes y niveles con sus medidas
+  Scenario: Hash no coincide
+    Dado un layout publicado cuyo estructura_hash no coincide con el de la estructura actual
+    Cuando el admin abre la vista o configuración del layout
+    Entonces ve exactamente el mensaje "Layout desactualizado: genera uno nuevo"
+  Scenario: Hash coincide
+    Cuando el estructura_hash coincide
+    Entonces no se muestra el aviso
+```
+
+### AC-79 Consulta ve el 3D y la disponibilidad sin acciones (O7, O8, I6, D-15)
+```gherkin
+  Scenario: UI de solo lectura
+    Dado un usuario con rol "consulta"
+    Cuando abre la vista 3D o la disponibilidad de un producto
+    Entonces ve la información (ocupación, resaltado, existencias) y no ve botones de acción
+  Scenario: Backend rechaza la acción
+    Cuando "consulta" intenta una acción de escritura (por ejemplo confirmar sugerencia, publicar layout, registrar movimiento)
+    Entonces recibe HTTP 403 y no cambia ningún dato
+```
+
+### AC-80 Resultado de la sugerencia de la IA (O5, RN-07, D-15)
+```gherkin
+  Scenario: Sugerencia nueva
+    Cuando la IA genera una sugerencia
+    Entonces ia_consultas guarda resultado_sugerencia = "pendiente"
+  Scenario: Usuario ignora
+    Cuando un operario, supervisor o admin llama POST /api/v1/ia/sugerencias/{id}/ignorar
+    Entonces resultado_sugerencia = "ignorada" y no se crea movimiento
+  Scenario: Usuario acepta
+    Cuando el usuario confirma el movimiento basado en la sugerencia
+    Entonces resultado_sugerencia = "aceptada" en la misma operación que crea el movimiento
+  Scenario: Consulta o sugerencia ya resuelta
+    Cuando "consulta" intenta ignorar una sugerencia
+    Entonces recibe HTTP 403
+    Cuando se intenta ignorar o aceptar una sugerencia que no está pendiente
+    Entonces recibe HTTP 409 y el resultado no cambia
+```
+
+### AC-81 Polling de respaldo del 3D si SSE falla (O7, I9, D-15)
+```gherkin
+  Scenario: SSE no disponible
+    Dada la vista 3D abierta y la conexión SSE que no se logra establecer o se mantiene caída
+    Cuando se registra un movimiento
+    Entonces el cliente consulta el estado cada 3 s como respaldo y el nivel se actualiza en menos de 5 s
+  Scenario: SSE se recupera
+    Cuando la conexión SSE vuelve a funcionar
+    Entonces el cliente detiene el polling (AC-63)
 ```
