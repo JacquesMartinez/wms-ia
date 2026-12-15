@@ -7,16 +7,20 @@ propio TestClient en un hilo; una barrera las lanza a la vez.
 """
 
 import os
+import subprocess
+import sys
 import threading
 from collections.abc import Iterator
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, func, select, text
+from sqlalchemy import Engine, create_engine, func, select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.db import Base, get_db
+from app.core.db import get_db
 from app.core.seguridad import crear_token, hashear_password
 from app.main import app
 from app.models.estante import Estante
@@ -32,15 +36,27 @@ PG_URL = os.environ.get("TEST_PG_URL")
 pytestmark = pytest.mark.skipif(not PG_URL, reason="define TEST_PG_URL para probar en PostgreSQL")
 
 M = "/api/v1/movimientos"
+RAIZ_BACKEND = Path(__file__).resolve().parents[1]
+
+
+def _reiniciar_esquema(engine: Engine) -> None:
+    with engine.begin() as conexion:
+        conexion.execute(text("DROP SCHEMA public CASCADE"))
+        conexion.execute(text("CREATE SCHEMA public"))
 
 
 @pytest.fixture
 def pg() -> Iterator[sessionmaker[Session]]:
     engine = create_engine(PG_URL, pool_size=10)  # type: ignore[arg-type]
-    with engine.begin() as conexion:  # los índices trigram de productos lo necesitan
-        conexion.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
-    Base.metadata.drop_all(engine)
-    Base.metadata.create_all(engine)
+    _reiniciar_esquema(engine)
+    # El esquema sale de las migraciones (incluye el trigger de inmutabilidad), no de create_all.
+    subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=RAIZ_BACKEND,
+        env={**os.environ, "DATABASE_URL": PG_URL or ""},
+        check=True,
+        capture_output=True,
+    )
     fabrica = sessionmaker(bind=engine, expire_on_commit=False, autoflush=False)
 
     def _get_db() -> Iterator[Session]:
@@ -56,7 +72,7 @@ def pg() -> Iterator[sessionmaker[Session]]:
     app.dependency_overrides[get_db] = _get_db
     yield fabrica
     app.dependency_overrides.clear()
-    Base.metadata.drop_all(engine)
+    _reiniciar_esquema(engine)
     engine.dispose()
 
 
@@ -207,7 +223,7 @@ def test_traslados_cruzados_simultaneos_no_se_interbloquean(esc: Escenario) -> N
 def test_dos_ajustes_simultaneos_del_mismo_original_solo_uno_pasa(esc: Escenario) -> None:
     p, n = esc.producto("P"), esc.nivel(1)
     ((_, creado),) = esc.en_paralelo([_entrada(p, n, 10)])
-    ajuste = (f"{M}/ajustes", {"movimiento_ref_id": creado["id"], "motivo": "Error"})
+    ajuste = (f"{M}/{creado['id']}/corregir", {"motivo": "Error"})
     res = esc.en_paralelo([ajuste, ajuste])
     assert sorted(s for s, _ in res) == [201, 409]
     assert "ya fue corregido" in next(c["detail"] for s, c in res if s == 409)
@@ -217,7 +233,23 @@ def test_dos_ajustes_simultaneos_del_mismo_original_solo_uno_pasa(esc: Escenario
 def test_una_salida_y_un_ajuste_simultaneos_respetan_rn_01(esc: Escenario) -> None:
     p, n = esc.producto("P"), esc.nivel(1)
     ((_, e),) = esc.en_paralelo([_entrada(p, n, 10)])
-    ajuste = (f"{M}/ajustes", {"movimiento_ref_id": e["id"], "motivo": "Error"})
+    ajuste = (f"{M}/{e['id']}/corregir", {"motivo": "Error"})
     res = esc.en_paralelo([ajuste, _salida(p, n, 4)])
     assert esc.cantidad(p, n) >= 0
     assert sorted(s for s, _ in res) == [201, 400]  # cualquier orden deja un solo éxito
+
+
+@pytest.mark.parametrize(
+    "sentencia", ["UPDATE movimientos SET cantidad = 99", "DELETE FROM movimientos"]
+)
+def test_el_trigger_impide_update_y_delete_directos_sobre_movimientos(
+    esc: Escenario, sentencia: str
+) -> None:
+    p, n = esc.producto("P"), esc.nivel(1)
+    esc.en_paralelo([_entrada(p, n, 10)])
+    with esc.fabrica() as db:
+        with pytest.raises(DBAPIError, match="no se pueden modificar ni eliminar"):
+            db.execute(text(sentencia))
+        db.rollback()
+    with esc.fabrica() as db:
+        assert db.scalar(select(Movimiento.cantidad)) == 10
