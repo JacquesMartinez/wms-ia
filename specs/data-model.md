@@ -317,7 +317,7 @@ nunca tuvo movimientos (FK RESTRICT -> 409).
 | creado_en | timestamptz | no | now() | |
 | actualizado_en | timestamptz | sí | | |
 
-La migración 0004 crea la tabla (sin el índice GIN, que llega con el módulo de productos) porque `inventario` la referencia por FK y la ocupación necesita `peso_kg` y `volumen_m3`.
+La migración 0004 crea la tabla (sin el índice GIN, que crea la 0005 solo en PostgreSQL; el modelo lo declara con `postgresql_using="gin"`) porque `inventario` la referencia por FK y la ocupación necesita `peso_kg` y `volumen_m3`.
 
 Índices: `ux_productos_sku`, `ix_productos_categoria`; en PostgreSQL además
 `ix_productos_nombre_trgm` GIN (`nombre gin_trgm_ops`) para `ILIKE '%texto%'` (AC-29, búsqueda < 2 s;

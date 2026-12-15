@@ -132,6 +132,17 @@ El `username` se normaliza a minúsculas y sin espacios al crear (igual que en e
 | PATCH | `/productos/{id}` | A S | `ProductoUpdate` (sin `sku`) | `200 ProductoOut` | 404; 409 si el cambio de peso/medidas dejaría un nivel por encima de su capacidad, informando el nivel (P-12); 409 pasar `permite_decimales` a false con stock fraccionario; 422 |
 | DELETE | `/productos/{id}` | A S | | `204` (baja lógica `activo=false`) | 404; 409 `"No se puede desactivar un producto con stock"` |
 
+Decisiones del PR de productos: el SKU se guarda en mayúsculas y sin espacios en los extremos;
+`GET /productos?q=` busca por SKU o parte del nombre sin distinguir mayúsculas (no ignora acentos);
+`q` se toma literal (los `%` y `_` no son comodines). `activo` sin enviar no filtra. Los `null` de un
+`PATCH` se ignoran. `ProductoUpdate` admite además `activo` (reactivar con `true`; `false` equivale
+al `DELETE`, con el mismo 409 si hay stock). `bajo_minimo = stock_total < stock_minimo` (un producto
+nuevo con mínimo > 0 y sin stock ya está bajo mínimo). `PATCH` con peso o medidas que excedan un
+nivel: 409 con `niveles_excedidos: [ids]` y el detalle de cada nivel (P-12, AC-60); pasar
+`permite_decimales` a `false` con `stock_minimo` fraccionario da 422 y con stock fraccionario 409.
+La validación de cantidades vive en `app/core/cantidades.py` (`validar_cantidad`), que reutilizan
+movimientos y sugerencias.
+
 ## Almacén y ubicaciones (`routers/ubicaciones.py`)
 
 | Método | Ruta | Roles | Request | Respuesta | Errores |
@@ -169,6 +180,11 @@ Todo cambio de estructura deja el layout publicado potencialmente desactualizado
 | GET | `/stock` | A S O C | `?producto_id=&nivel_id=&zona_id=&pagina=&tamano=` | `200 Pagina[StockOut {producto: {id, sku, nombre}, nivel: NivelOut, cantidad}]` (solo `cantidad > 0`) | |
 | GET | `/stock/productos/{producto_id}` | A S O C | | `200 StockProductoOut {producto, total, sin_stock: bool, ubicaciones: [{nivel_id, zona, pasillo, estante, nivel, ruta, cantidad}]}` (AC-23, AC-29) | 404 |
 | GET | `/stock/buscar` | A S O C | `?q=` (min 2 caracteres) `&limite=20` | `200 [StockProductoOut]` (AC-29, < 2 s) | 422 |
+
+`/stock/buscar` y `GET /productos?q=` comparten el criterio de texto; `/stock/buscar` solo devuelve
+productos activos, ordenados por SKU, e incluye los que no tienen stock (`sin_stock: true`,
+`ubicaciones: []`, AC-29). Los tres `/stock` son solo lectura: el saldo cambia únicamente con
+movimientos.
 
 ## Movimientos (`routers/movimientos.py`)
 
