@@ -12,7 +12,8 @@ clics, la búsqueda de producto siempre visible arriba, la ubicación mostrada c
 
 Pantallas: Login, Dashboard, Productos, Ubicaciones, Registrar movimiento (con botón
 "Sugerir ubicación con IA" y confirmación), Historial, Reportes, Asistente IA (chat),
-Usuarios (solo admin).
+Usuarios (solo admin), Almacén 3D (todos), Configuración del almacén y Revisión del
+modelo 3D (solo admin). Para todo lo 3D sigue la skill escena-3d-almacen.
 
 Reglas:
 - Menú y rutas según rol (src/auth/permissions.ts refleja la matriz de specs/business-rules.md).

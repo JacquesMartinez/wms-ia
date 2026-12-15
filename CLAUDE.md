@@ -16,6 +16,9 @@ sugerencias de la IA sobre dónde guardar y qué reponer. Ver specs/outcome.md.
 - LLM: OpenRouter con el SDK `openai` (base_url = LLM_BASE_URL, modelo = LLM_MODEL).
   Todo acceso al LLM pasa por app/services/llm/cliente.py. En pruebas y CI: LLM_PROVIDER=mock.
 - Frontend: React 18 + Vite + TypeScript + Tailwind + React Router + TanStack Query + Recharts
+- 3D: three.js + @react-three/fiber + @react-three/drei en frontend/src/almacen3d. La escena
+  se dibuja SOLO desde el layout publicado (GET /api/v1/almacen/layout); nada se inventa en el cliente.
+- Reportes: CSV, Excel (openpyxl) y PDF (reportlab)
 - Pruebas: pytest + httpx (backend), Vitest + Testing Library (frontend)
 - Deploy: Docker; Easypanel en VPS Contabo (servicios wms-db, wms-api, wms-web)
 
@@ -23,7 +26,7 @@ sugerencias de la IA sobre dónde guardar y qué reponer. Ver specs/outcome.md.
 - backend/app/{core,models,schemas,routers,services,deps}.py|/  lógica en services/, routers delgados
 - backend/mcp_server/   herramientas MCP
 - backend/tests/        pytest (un archivo por módulo: test_<modulo>.py)
-- frontend/src/{pages,components,api,hooks,auth}
+- frontend/src/{pages,components,api,hooks,auth,almacen3d}
 - specs/                fuente de verdad de requisitos: léela antes de programar
 
 ## Comandos
@@ -35,12 +38,21 @@ sugerencias de la IA sobre dónde guardar y qué reponer. Ver specs/outcome.md.
 - Todo junto: `docker compose up --build`
 
 ## Reglas de negocio que NUNCA se rompen (detalle en specs/business-rules.md)
+- RN-01 El stock nunca queda negativo.
 - RN-02 Un traslado requiere origen ≠ destino.
 - RN-03 No se supera la capacidad (kg y m³) de un nivel.
+- RN-04 Los movimientos son inmutables: solo INSERT; correcciones = movimiento inverso.
 - RN-05 Todo movimiento guarda usuario_id, fecha (UTC), origen y/o destino.
 - RN-06 Alerta cuando el stock total de un producto < stock_minimo.
 - RN-07 La IA sugiere ubicación; el movimiento solo se crea cuando el usuario confirma.
 - RN-08 El rol consulta no puede escribir nada (HTTP 403).
+- RN-09 El layout 3D lo propone la IA y solo un admin lo publica. Hay una versión publicada
+  y como máximo un borrador.
+- RN-10 Un layout es válido solo si cada nivel registrado aparece exactamente una vez, dentro
+  de los límites del almacén y sin solaparse con otro estante.
+- RN-11 Colores de ocupación por nivel: verde < 70 %, amarillo 70–90 %, rojo > 90 %.
+- RN-12 Solo el supervisor o el admin corrigen un movimiento, con un movimiento AJUSTE que
+  referencia al original y lleva un motivo.
 
 ## Convenciones de Git
 - Ramas: feature/<issue>-<nombre>, fix/, docs/, test/ desde develop. Nunca commit directo a main.
