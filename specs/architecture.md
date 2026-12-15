@@ -246,7 +246,7 @@ Proyecto Easypanel "wms"
 ```
 
 Variables de entorno (documentadas en `.env.example`, sin valores reales):
-`DATABASE_URL` (rol `wms_app`), `MCP_DATABASE_URL` (rol `wms_lectura`), `JWT_SECRET`,
+`ENTORNO=desarrollo|pruebas|produccion` (en `produccion` la API no arranca con `JWT_SECRET` por defecto o < 32 bytes; en desarrollo solo avisa en el log), `DATABASE_URL` (rol `wms_app`), `MCP_DATABASE_URL` (rol `wms_lectura`), `JWT_SECRET`,
 `JWT_EXPIRA_MIN=480`, `LLM_PROVIDER=openrouter|ollama|mock`, `LLM_BASE_URL=https://openrouter.ai/api/v1`,
 `LLM_MODEL`, `LLM_API_KEY`, `LLM_TIMEOUT_S=30`, `CHAT_LIMITE_POR_MINUTO=20`, `LOG_LEVEL`.
 `CORS_ORIGINS` (orígenes permitidos separados por coma, sin `*`; en producción el dominio del
