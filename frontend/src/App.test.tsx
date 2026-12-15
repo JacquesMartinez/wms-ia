@@ -44,6 +44,12 @@ describe('App', () => {
     expect(await screen.findByText('API: error de conexión')).toBeInTheDocument()
   })
 
+  it('muestra un error si la API responde con un código HTTP de error', async () => {
+    mockFetch(Response.json({ detail: 'Servicio no disponible' }, { status: 503 }))
+    renderEn('/')
+    expect(await screen.findByText('API: error de conexión')).toBeInTheDocument()
+  })
+
   it('muestra la página de no encontrado en rutas desconocidas', () => {
     mockFetch(Response.json({ status: 'ok' }))
     renderEn('/no-existe')
