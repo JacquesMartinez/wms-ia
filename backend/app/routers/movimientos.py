@@ -10,6 +10,7 @@ from app.models.usuario import ROLES, Usuario
 from app.schemas.comun import Pagina
 from app.schemas.movimientos import AjusteCreate, MovimientoCreate, MovimientoOut, TipoMovimiento
 from app.services import movimiento_service as svc
+from app.services.movimiento_service import Filtros
 
 ESCRIBIR = require_roles("admin", "supervisor", "operario")
 CORREGIR = require_roles("admin", "supervisor")
@@ -28,13 +29,14 @@ def registrar(
     return svc.registrar(db, datos, usuario)
 
 
-@router.post("/ajustes", response_model=MovimientoOut, status_code=201)
-def ajustar(
+@router.post("/{movimiento_id}/corregir", response_model=MovimientoOut, status_code=201)
+def corregir(
+    movimiento_id: int,
     datos: AjusteCreate,
     db: Session = Depends(get_db),
     usuario: Usuario = Depends(CORREGIR),
 ) -> MovimientoOut:
-    return svc.ajustar(db, datos, usuario)
+    return svc.ajustar(db, movimiento_id, datos, usuario)
 
 
 @router.get("", response_model=Pagina[MovimientoOut], dependencies=[LEER])
@@ -50,18 +52,8 @@ def listar(
     tamano: Annotated[int, Query(ge=1, le=200)] = 50,
     db: Session = Depends(get_db),
 ) -> Pagina[MovimientoOut]:
-    return svc.listar(
-        db,
-        producto_id=producto_id,
-        nivel_id=nivel_id,
-        zona_id=zona_id,
-        usuario_id=usuario_id,
-        tipo=tipo,
-        desde=desde,
-        hasta=hasta,
-        pagina=pagina,
-        tamano=tamano,
-    )
+    filtros = Filtros(producto_id, nivel_id, zona_id, usuario_id, tipo, desde, hasta)
+    return svc.listar(db, filtros, pagina=pagina, tamano=tamano)
 
 
 @router.get("/{movimiento_id}", response_model=MovimientoOut, dependencies=[LEER])

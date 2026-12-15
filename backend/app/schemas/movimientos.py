@@ -65,11 +65,13 @@ def _motivo_ajuste(valor: str) -> str:
 
 
 class AjusteCreate(BaseModel):
-    """Sin cantidad: el AJUSTE es siempre el inverso total del original (P-08, AC-61)."""
+    """Sin cantidad: el AJUSTE es siempre el inverso total del original (P-08, AC-61).
+
+    El original va en la ruta (`POST /movimientos/{id}/corregir`).
+    """
 
     model_config = ConfigDict(extra="forbid")
 
-    movimiento_ref_id: int
     motivo: Annotated[str, Field(max_length=500), AfterValidator(_motivo_ajuste)]
 
 

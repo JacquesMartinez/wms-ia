@@ -8,11 +8,12 @@ adelante, la confirmación de sugerencias, que reutiliza `aplicar` en su propia 
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import func, or_, select
+from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session
 
@@ -131,11 +132,36 @@ def _descontar(inv: Inventario | None, cantidad: Decimal) -> None:
                 f"disponible {fmt(disponible)}, solicitado {fmt(cantidad)}"
             ),
         )
-    assert inv is not None
+    if inv is None:  # inalcanzable: disponible 0 < cantidad > 0 ya rechazó arriba
+        raise HTTPException(status_code=400, detail="Stock insuficiente en la ubicación de origen")
     inv.cantidad = disponible - cantidad
 
 
 # --- Núcleo ---
+
+
+def _mover_saldos(
+    db: Session,
+    producto: Producto,
+    cantidad: Decimal,
+    origen_id: int | None,
+    destino_id: int | None,
+    *,
+    estricto: bool,
+) -> None:
+    """Bloquea inventario y niveles (orden global) y aplica RN-01 y RN-03 sobre el saldo."""
+    ids = sorted({n for n in (origen_id, destino_id) if n is not None})
+    _verificar_existen(db, ids)
+    if destino_id is not None:
+        _asegurar_filas(db, producto.id, [destino_id])
+    inventario = _bloquear_inventario(db, producto.id, ids)
+    niveles = _bloquear_niveles(db, ids)
+    _verificar_activos(niveles, destino_id, estricto=estricto)
+    if origen_id is not None:
+        _descontar(inventario.get(origen_id), cantidad)
+    if destino_id is not None:
+        capacidad_service.verificar_capacidad(db, destino_id, producto, cantidad)
+        inventario[destino_id].cantidad += cantidad
 
 
 def aplicar(
@@ -156,18 +182,7 @@ def aplicar(
 
     El producto ya debe estar bloqueado. `estricto=False` es para AJUSTE (inverso del original).
     """
-    ids = sorted({n for n in (origen_id, destino_id) if n is not None})
-    _verificar_existen(db, ids)
-    if destino_id is not None:
-        _asegurar_filas(db, producto.id, [destino_id])
-    inventario = _bloquear_inventario(db, producto.id, ids)
-    niveles = _bloquear_niveles(db, ids)
-    _verificar_activos(niveles, destino_id, estricto=estricto)
-    if origen_id is not None:
-        _descontar(inventario.get(origen_id), cantidad)
-    if destino_id is not None:
-        capacidad_service.verificar_capacidad(db, destino_id, producto, cantidad)
-        inventario[destino_id].cantidad += cantidad
+    _mover_saldos(db, producto, cantidad, origen_id, destino_id, estricto=estricto)
     movimiento = Movimiento(
         tipo=tipo,
         producto_id=producto.id,
@@ -239,18 +254,20 @@ def _original_ajustable(db: Session, movimiento_id: int) -> Movimiento:
     return original
 
 
-def ajustar(db: Session, datos: AjusteCreate, usuario: Usuario) -> MovimientoOut:
+def ajustar(
+    db: Session, movimiento_id: int, datos: AjusteCreate, usuario: Usuario
+) -> MovimientoOut:
     """AJUSTE: inverso total del original, único y no ajustable (RN-12, AC-20, AC-21, AC-61)."""
-    existente = db.get(Movimiento, datos.movimiento_ref_id)
+    existente = db.get(Movimiento, movimiento_id)
     if existente is None:
-        raise HTTPException(
-            status_code=404, detail=f"Movimiento {datos.movimiento_ref_id} no encontrado"
-        )
+        raise HTTPException(status_code=404, detail=f"Movimiento {movimiento_id} no encontrado")
     with _transaccion(db):
         # Orden global: primero el producto (id conocido: el original es inmutable).
         producto = _bloquear_producto(db, existente.producto_id)
-        original = _original_ajustable(db, datos.movimiento_ref_id)
+        original = _original_ajustable(db, movimiento_id)
         origen_id, destino_id = _inverso(original)
+        if destino_id is not None and not producto.activo:
+            raise HTTPException(status_code=400, detail=f"El producto {producto.id} está inactivo")
         movimiento = aplicar(
             db,
             tipo="AJUSTE",
@@ -339,51 +356,49 @@ def _utc(valor: datetime) -> datetime:
     return valor.replace(tzinfo=UTC) if valor.tzinfo is None else valor.astimezone(UTC)
 
 
-def _filtros(
-    *,
-    producto_id: int | None,
-    nivel_id: int | None,
-    zona_id: int | None,
-    usuario_id: int | None,
-    tipo: str | None,
-    desde: datetime | None,
-    hasta: datetime | None,
-) -> list:
-    if desde is not None and hasta is not None and _utc(desde) > _utc(hasta):
+@dataclass(frozen=True)
+class Filtros:
+    """Filtros del historial (AC-22); todos se combinan con AND."""
+
+    producto_id: int | None = None
+    nivel_id: int | None = None
+    zona_id: int | None = None
+    usuario_id: int | None = None
+    tipo: str | None = None
+    desde: datetime | None = None
+    hasta: datetime | None = None
+
+
+def _en_zona(zona_id: int) -> Select[tuple[int]]:
+    return (
+        select(Nivel.id)
+        .join(Estante, Estante.id == Nivel.estante_id)
+        .join(Pasillo, Pasillo.id == Estante.pasillo_id)
+        .where(Pasillo.zona_id == zona_id)
+    )
+
+
+def _condiciones(f: Filtros) -> list[ColumnElement[bool]]:
+    if f.desde is not None and f.hasta is not None and _utc(f.desde) > _utc(f.hasta):
         raise HTTPException(
             status_code=422, detail="La fecha 'desde' no puede ser posterior a 'hasta'"
         )
-    filtros: list = []
-    if producto_id is not None:
-        filtros.append(Movimiento.producto_id == producto_id)
-    if nivel_id is not None:
-        filtros.append(
-            or_(Movimiento.origen_nivel_id == nivel_id, Movimiento.destino_nivel_id == nivel_id)
-        )
-    if zona_id is not None:
-        en_zona = (
-            select(Nivel.id)
-            .join(Estante, Estante.id == Nivel.estante_id)
-            .join(Pasillo, Pasillo.id == Estante.pasillo_id)
-            .where(Pasillo.zona_id == zona_id)
-        )
-        filtros.append(
-            or_(Movimiento.origen_nivel_id.in_(en_zona), Movimiento.destino_nivel_id.in_(en_zona))
-        )
-    if usuario_id is not None:
-        filtros.append(Movimiento.usuario_id == usuario_id)
-    if tipo is not None:
-        filtros.append(Movimiento.tipo == tipo)
-    if desde is not None:
-        filtros.append(Movimiento.fecha >= _utc(desde))
-    if hasta is not None:
-        filtros.append(Movimiento.fecha <= _utc(hasta))
-    return filtros
+    o, d = Movimiento.origen_nivel_id, Movimiento.destino_nivel_id
+    candidatas = [
+        (f.producto_id, lambda v: Movimiento.producto_id == v),
+        (f.nivel_id, lambda v: or_(o == v, d == v)),
+        (f.zona_id, lambda v: or_(o.in_(_en_zona(v)), d.in_(_en_zona(v)))),
+        (f.usuario_id, lambda v: Movimiento.usuario_id == v),
+        (f.tipo, lambda v: Movimiento.tipo == v),
+        (f.desde, lambda v: Movimiento.fecha >= _utc(v)),
+        (f.hasta, lambda v: Movimiento.fecha <= _utc(v)),
+    ]
+    return [condicion(valor) for valor, condicion in candidatas if valor is not None]
 
 
-def listar(db: Session, *, pagina: int, tamano: int, **filtros: object) -> Pagina[MovimientoOut]:
+def listar(db: Session, filtros: Filtros, *, pagina: int, tamano: int) -> Pagina[MovimientoOut]:
     """Historial filtrable (AC-22): fecha DESC, id DESC, todos los filtros se combinan con AND."""
-    condiciones = _filtros(**filtros)  # type: ignore[arg-type]
+    condiciones = _condiciones(filtros)
     total = db.scalar(select(func.count()).select_from(Movimiento).where(*condiciones)) or 0
     filas = db.execute(
         _CONSULTA.where(*condiciones).order_by(*_ORDEN).limit(tamano).offset((pagina - 1) * tamano)

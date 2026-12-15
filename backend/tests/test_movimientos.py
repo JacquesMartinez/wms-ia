@@ -16,7 +16,7 @@ from app.models.nivel import Nivel
 from app.models.producto import Producto
 
 M = "/api/v1/movimientos"
-AJ = f"{M}/ajustes"
+CORREGIR = f"{M}/{{}}/corregir"  # P-26: el original va en la ruta
 ROLES = ["admin", "supervisor", "operario", "consulta"]
 SOLO_ESCRIBEN = ["admin", "supervisor", "operario"]
 STOCK_INSUFICIENTE = "Stock insuficiente en la ubicación de origen: disponible {}, solicitado {}"
@@ -97,7 +97,7 @@ def crear(client: TestClient, headers, cuerpo: dict, rol: str = "operario"):
 def ajustar(
     client: TestClient, headers, ref: int, motivo: str = "Error de captura", rol="supervisor"
 ):
-    return client.post(AJ, json={"movimiento_ref_id": ref, "motivo": motivo}, headers=headers(rol))
+    return client.post(CORREGIR.format(ref), json={"motivo": motivo}, headers=headers(rol))
 
 
 # --- AC-12 / AC-13 / AC-15 ---
@@ -426,21 +426,20 @@ def test_ac_21_operario_y_consulta_no_ajustan_403(client, headers, db, mundo, ro
 @pytest.mark.parametrize(
     "cuerpo",
     [
-        {"movimiento_ref_id": 1},
-        {"motivo": "Algo"},
-        {"movimiento_ref_id": 1, "motivo": "  "},
-        {"movimiento_ref_id": 1, "motivo": "ab"},
         {},
+        {"motivo": "  "},
+        {"motivo": "ab"},
+        {"motivo": None},
     ],
 )
-def test_ac_21_ajuste_sin_motivo_o_sin_referencia_devuelve_422(client, headers, db, mundo, cuerpo):
+def test_ac_21_ajuste_sin_motivo_devuelve_422(client, headers, db, mundo, cuerpo):
     crear(client, headers, entrada(mundo.producto, mundo.a))
-    r = client.post(AJ, json=cuerpo, headers=headers("supervisor"))
+    r = client.post(CORREGIR.format(1), json=cuerpo, headers=headers("supervisor"))
     assert r.status_code == 422 and r.json()["detail"] == "Datos inválidos"
     assert n_movs(db) == 1
 
 
-def test_ajuste_de_movimiento_inexistente_devuelve_404(client, headers):
+def test_ac_21_ajuste_de_movimiento_inexistente_devuelve_404(client, headers):
     r = ajustar(client, headers, 999)
     assert r.status_code == 404 and r.json()["detail"] == "Movimiento 999 no encontrado"
 
@@ -448,8 +447,8 @@ def test_ajuste_de_movimiento_inexistente_devuelve_404(client, headers):
 def test_ac_61_el_ajuste_es_total_y_no_acepta_cantidad(client, headers, db, mundo):
     original = crear(client, headers, entrada(mundo.producto, mundo.a, 10)).json()
     r = client.post(
-        AJ,
-        json={"movimiento_ref_id": original["id"], "motivo": "Parcial", "cantidad": 3},
+        CORREGIR.format(original["id"]),
+        json={"motivo": "Parcial", "cantidad": 3},
         headers=headers("supervisor"),
     )
     assert r.status_code == 422 and stock(db, mundo.producto, mundo.a) == 10
@@ -514,7 +513,7 @@ def test_ajuste_que_devuelve_stock_a_un_nivel_inactivo_devuelve_400(client, head
 
 # --- Permisos de escritura (RN-08, matriz de api.md) ---
 
-ESCRITURAS = [(M, "ENTRADA"), (AJ, "AJUSTE")]
+ESCRITURAS = [(M, "ENTRADA"), (CORREGIR.format(1), "AJUSTE")]
 
 
 @pytest.mark.parametrize(("ruta", "_"), ESCRITURAS)
@@ -700,3 +699,15 @@ def test_no_se_borra_un_nivel_con_movimientos(client, headers, mundo):
     crear(client, headers, entrada(mundo.producto, mundo.a))
     r = client.delete(f"/api/v1/ubicaciones/niveles/{mundo.a.id}", headers=headers("admin"))
     assert r.status_code == 409
+
+
+def test_ajuste_que_devuelve_stock_a_un_producto_inactivo_devuelve_400(client, headers, db, mundo):
+    p, a = mundo.producto, mundo.a
+    crear(client, headers, entrada(p, a, 5))
+    sal = crear(client, headers, salida(p, a, 5)).json()
+    p.activo = False
+    db.commit()
+    antes = n_movs(db)
+    r = ajustar(client, headers, sal["id"])
+    assert r.status_code == 400 and r.json()["detail"] == f"El producto {p.id} está inactivo"
+    assert n_movs(db) == antes and stock(db, p, a) == 0
