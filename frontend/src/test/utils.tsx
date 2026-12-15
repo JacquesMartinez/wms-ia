@@ -42,3 +42,15 @@ export function mockFetch(...manejadores: Manejador[]) {
   vi.stubGlobal('fetch', fn)
   return fn
 }
+
+const OCUPACION_VACIA = { carga_kg: 0, capacidad_kg: 0, pct_kg: 0, carga_m3: 0, capacidad_m3: 0, pct_m3: 0, pct: 0, color: 'verde' }
+
+/** Respuesta mínima válida de GET /dashboard (almacén sin datos). */
+export const DASH_VACIO = {
+  ocupacion_general: OCUPACION_VACIA,
+  ocupacion_por_zona: [],
+  bajo_minimo: [],
+  movimientos_recientes: [],
+  movimientos_hoy: 0,
+  generado_en: '2026-12-15T15:31:00Z',
+}
