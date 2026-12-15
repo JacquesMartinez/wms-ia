@@ -15,7 +15,7 @@ sugerencias de la IA sobre dónde guardar y qué reponer. Ver specs/outcome.md.
   accede a datos por herramientas MCP de solo lectura. Nunca SQL generado por el LLM.
 - LLM: OpenRouter con el SDK `openai` (base_url = LLM_BASE_URL, modelo = LLM_MODEL).
   Todo acceso al LLM pasa por app/services/llm/cliente.py. En pruebas y CI: LLM_PROVIDER=mock.
-- Frontend: React 18 + Vite + TypeScript + Tailwind + React Router + TanStack Query + Recharts
+- Frontend: React 19 + Vite + TypeScript + Tailwind + React Router + TanStack Query + Recharts
 - 3D: three.js + @react-three/fiber + @react-three/drei en frontend/src/almacen3d. La escena
   se dibuja SOLO desde el layout publicado (GET /api/v1/almacen/layout); nada se inventa en el cliente.
 - Reportes: CSV, Excel (openpyxl) y PDF (reportlab)

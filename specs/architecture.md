@@ -8,7 +8,7 @@ diagrama original en `docs/diagrams/arquitectura-original.mmd` (no se borra nunc
 
 | Componente | Tecnología | Responsabilidad |
 |---|---|---|
-| **wms-web** | React 18 + Vite + TypeScript + Tailwind, React Router, TanStack Query, Recharts, three.js / @react-three/fiber / drei; servido por **nginx** | UI por rol, dashboard, reportes, chat, vista 3D. nginx sirve el build estático y hace **proxy de `/api/`** hacia wms-api (mismo origen, sin CORS). |
+| **wms-web** | React 19 + Vite + TypeScript + Tailwind, React Router, TanStack Query, Recharts, three.js / @react-three/fiber / drei; servido por **nginx** | UI por rol, dashboard, reportes, chat, vista 3D. nginx sirve el build estático y hace **proxy de `/api/`** hacia wms-api (mismo origen, sin CORS). |
 | **wms-api** | Python 3.12, FastAPI, SQLAlchemy 2, Alembic, Pydantic v2, pyjwt, passlib[bcrypt], openpyxl, reportlab | API REST `/api/v1`, reglas de negocio, auth/roles, reportes, SSE, orquestación de IA. Un solo proceso uvicorn (1 worker). |
 | **Servidor MCP** | SDK `mcp` (FastMCP), paquete `backend/mcp_server` | Herramientas de **solo lectura** sobre la BD. Corre **dentro del proceso** de wms-api con transporte en memoria (ADR-03); también se puede lanzar por stdio (`python -m mcp_server`) para depurar con MCP Inspector. |
 | **Cliente LLM** | SDK `openai` apuntando a OpenRouter (`LLM_BASE_URL`, `LLM_MODEL`) | Único punto de acceso al LLM: `app/services/llm/cliente.py`. Con `LLM_PROVIDER=mock` usa un LLM simulado determinista (pruebas y CI, sin red). |
@@ -236,8 +236,11 @@ Proyecto Easypanel "wms"
 
 Variables de entorno (documentadas en `.env.example`, sin valores reales):
 `DATABASE_URL` (rol `wms_app`), `MCP_DATABASE_URL` (rol `wms_lectura`), `JWT_SECRET`,
-`JWT_EXPIRA_MIN=480`, `LLM_PROVIDER=openrouter|mock`, `LLM_BASE_URL=https://openrouter.ai/api/v1`,
+`JWT_EXPIRA_MIN=480`, `LLM_PROVIDER=openrouter|ollama|mock`, `LLM_BASE_URL=https://openrouter.ai/api/v1`,
 `LLM_MODEL`, `LLM_API_KEY`, `LLM_TIMEOUT_S=30`, `CHAT_LIMITE_POR_MINUTO=20`, `LOG_LEVEL`.
+`CORS_ORIGINS` (orígenes permitidos separados por coma, sin `*`; en producción el dominio del
+frontend, aunque con el proxy de nginx las llamadas son del mismo origen) y `OLLAMA_BASE_URL`
+(solo con `LLM_PROVIDER=ollama`, desarrollo local).
 El rol `wms_lectura` se crea en una migración (solo PostgreSQL) con la contraseña tomada de una
 variable de entorno.
 

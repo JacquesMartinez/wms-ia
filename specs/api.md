@@ -81,7 +81,8 @@ todos (P-06). `tests/test_permisos.py` debe esperar exactamente estos códigos.
 
 | Método | Ruta | Roles | Respuesta |
 |---|---|---|---|
-| GET | `/api/v1/salud` | público | `200 {"estado": "ok", "bd": "ok", "llm_proveedor": "openrouter"\|"mock"}` (healthcheck de Easypanel; no expone secretos) |
+| GET | `/api/v1/salud` | público | `200 {"estado": "ok", "bd": "ok", "llm_proveedor": "openrouter"\|"mock"}` (healthcheck de Easypanel; no expone secretos). Si la BD no responde: `503 {"estado": "degradado", "bd": "error", ...}` |
+| GET | `/api/v1/health` | público | `200 {"status": "ok"}`: comprobación mínima de que la API está viva, sin consultar la BD (DIR-02, la usa la página de inicio) |
 
 ## Auth (`routers/auth.py`)
 
