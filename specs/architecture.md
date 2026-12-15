@@ -39,7 +39,8 @@ backend/app/
   services/        reglas de negocio y transacciones
     movimiento_service.py   capacidad_service.py   ocupacion_service.py   alerta_service.py
     reporte_service.py      sugerencia_service.py  chat_service.py        layout_service.py
-    ruta_service.py         eventos_service.py     llm/cliente.py         llm/mock.py
+    ruta_service.py         eventos_service.py     configuracion_service.py
+    llm/cliente.py          llm/mock.py
 backend/mcp_server/
   server.py        instancia FastMCP y registra herramientas
   herramientas.py  funciones de solo lectura (reutilizan consultas de services/ en modo lectura)
@@ -138,7 +139,11 @@ sequenceDiagram
     S->>MS: registrar ENTRADA/TRASLADO (RN-01, RN-03, RN-05) con usuario que confirma
     S->>S: sugerencia confirmada (misma transacción)
     S-->>W: 201 MovimientoOut
+    Note over W,S: O bien POST /ia/sugerencias/{id}/ignorar -> estado ignorada, sin movimiento
 ```
+
+Desenlace (P-25): `ia_consultas.resultado_sugerencia` pasa de `pendiente` a `aceptada` (al
+confirmar) o `ignorada` (al ignorar), en la misma transacción que `sugerencias_ubicacion.estado`.
 
 Ranking determinista (respaldo y criterio que se pide al LLM): clase de rotación A -> niveles con
 menor `distancia_entrada_m` y más bajos; productos pesados -> niveles bajos; menor
@@ -178,30 +183,36 @@ flowchart TD
 - Al publicar, la anterior pasa a `archivado`: solo lectura y visible solo para el admin; no se
   restaura (P-04).
 - Advertencias no bloqueantes (P-15): estante sin pasillo y pasillo más angosto que
-  `almacen.ancho_min_pasillo_m` (2,5 m por defecto, configurable).
-- Aviso de desactualizado (AC-55, P-17): cambia el conjunto de niveles activos o el
-  `estructura_hash` (medidas del almacén y de la estructura, sin inventario)
+  `configuracion.ancho_min_pasillo_m` (2,5 m por defecto, configurable, P-20).
+- Aviso de desactualizado (AC-55, P-17, P-22): cambia el conjunto de niveles activos o el
+  `estructura_hash` (zonas, pasillos, estantes y niveles con sus medidas, más medidas y entrada del
+  almacén; sin inventario). El admin ve `"Layout desactualizado: genera uno nuevo"`
   (`GET /almacen/layout/sincronizacion`).
+- Versiones (P-23): `GET /almacen/layout/versiones` y `GET /almacen/layout/{id}` en solo lectura.
 - Ruta más corta (`ruta_service.py`, P-14): grilla de 0,5 m; transitables = rectángulos de pasillo
   + franja libre desde la entrada; celdas bajo estantes bloqueadas; A* desde la entrada (o "estoy
   aquí") hasta la celda de pasillo frente al estante; devuelve `[[x, z], ...]`. Sin camino:
   200 `{encontrada: false, motivo: "sin_camino", mensaje: "No se encontró una ruta por los pasillos"}`
   y el frontend resalta la ubicación sin ruta y muestra el aviso (AC-67; ADR-15).
 
-### 3.4 Actualización en vivo (SSE)
+### 3.4 Actualización en vivo (SSE, con polling de respaldo)
 
 `eventos_service` es un publicador en memoria (`asyncio.Queue` por suscriptor). `movimiento_service`
 publica tras el COMMIT; `GET /almacen/eventos` entrega `text/event-stream` con ping cada 25 s.
 El frontend usa `fetch` con streaming (para enviar `Authorization`) y, al recibir `inventario`,
-invalida la query del estado: menos de 5 s y sin polling (AC-48). nginx: `proxy_buffering off` y
+invalida la query del estado: menos de 5 s (AC-48). nginx: `proxy_buffering off` y
 `proxy_read_timeout 1h` en `/api/v1/almacen/eventos`.
 
-Reconexión (P-02): si la conexión se corta, el cliente reintenta con espera creciente (1 s, 2 s,
+Reconexión: si la conexión se corta, el cliente reintenta con espera creciente (1 s, 2 s,
 5 s, máx. 30 s) y, al reconectar, pide **una sola vez** el estado completo (`GET /almacen/estado`)
 para recuperar los eventos perdidos (AC-63). El estado trae `layout_version`: si coincide con la
 versión dibujada solo se actualizan colores y contenido, sin reconstruir la escena (AC-75); si
-difiere se recarga el layout, igual que con `event: layout` (AC-76). No es polling: no hay
-`refetchInterval` en ninguna query del 3D.
+difiere se recarga el layout, igual que con `event: layout` (AC-76).
+
+Respaldo (P-21, reemplaza P-02): mientras SSE no está disponible o falla (error del `fetch`,
+respuesta distinta de 200 o conexión caída sin reconectar), el hook `useEventosAlmacen` expone
+`conectado = false` y la query `almacen-estado` usa `refetchInterval: conectado ? false : 3000`.
+Al reconectar SSE, el polling se apaga. Con SSE conectado no hay polling.
 
 ## 4. Seguridad
 
@@ -313,15 +324,19 @@ PostgreSQL 16 que corre `tests/` marcados `@pytest.mark.postgres`. Meta de cober
   ignorar capacidad); solo heurística sin LLM (no cumple el objetivo de IA generativa).
 - **Consecuencias**: la funcionalidad sigue operando sin LLM; las pruebas con mock son estables.
 
-### ADR-05 SSE para actualizaciones del 3D
-- **Contexto**: AC-48: < 5 s, sin polling, por SSE o WebSocket.
-- **Decisión**: SSE unidireccional con publicador en memoria; 1 worker de uvicorn.
-- **Alternativas descartadas**: WebSocket (bidireccional innecesario, más código); polling
-  (prohibido por AC-48); PostgreSQL LISTEN/NOTIFY (necesario solo con varios workers).
+### ADR-05 SSE para actualizaciones del 3D, con polling solo de respaldo (actualizada 2026-12-15, P-21)
+- **Contexto**: AC-48: < 5 s, por SSE o WebSocket. El 2026-12-14 (P-02) se prohibió el polling; el
+  2026-12-15 el director lo admite solo como respaldo para que el 3D no se congele si un proxy o la
+  red cortan SSE (HU-30).
+- **Decisión**: SSE unidireccional con publicador en memoria; 1 worker de uvicorn. Si SSE no está
+  disponible o falla, la query del estado hace polling cada 3 s hasta que SSE reconecte.
+- **Alternativas descartadas**: WebSocket (bidireccional innecesario, más código); polling como
+  mecanismo principal (más carga y latencia de hasta 3 s en todos los clientes); PostgreSQL
+  LISTEN/NOTIFY (necesario solo con varios workers).
 - **Consecuencias**: con más de un worker o réplica hay que pasar a LISTEN/NOTIFY. El cliente usa
   `fetch` con streaming porque `EventSource` no envía `Authorization`, y por eso implementa él
-  mismo la reconexión: al reconectar hace una única resincronización del estado completo
-  (aprobado por el director, P-02, 2026-12-14).
+  mismo la reconexión (resincronización única al reconectar) y el cambio a polling de respaldo;
+  las pruebas de Vitest cubren ambos modos (con SSE conectado no hay `refetchInterval`; caído, 3 s).
 
 ### ADR-06 JWT de acceso sin refresh, rol leído de la BD
 - **Contexto**: login simple por rol; desactivar a un usuario debe surtir efecto inmediato.
@@ -385,21 +400,31 @@ PostgreSQL 16 que corre `tests/` marcados `@pytest.mark.postgres`. Meta de cober
 - **Consecuencias**: toda la aritmética de stock y capacidad usa `Decimal`; las pruebas comparan
   con `Decimal("...")`; JSON serializa números.
 
-### ADR-14 Parámetros del almacén configurables (decisiones P-10, P-15, P-16)
-- **Contexto**: valores fijos no sirven igual para maquinaria pesada y retail.
-- **Decisión**: en la fila `almacen`: `factor_reposicion >= 1` (default 2), `ancho_min_pasillo_m`
-  (default 2,5, solo genera advertencias del layout) y `dias_rotacion` (default 30, ventana ABC).
-- **Consecuencias**: el admin los cambia con `PUT /almacen` y `PUT /configuracion/reposicion`;
-  sin tabla de configuración genérica.
+### ADR-14 Parámetros configurables en la tabla `configuracion` (P-10, P-15, P-16; actualizada 2026-12-15, P-20)
+- **Contexto**: valores fijos no sirven igual para maquinaria pesada y retail. La versión del
+  2026-12-14 los ponía en la fila `almacen` y los repartía entre `PUT /almacen` y
+  `PUT /configuracion/reposicion`; el director pidió una tabla propia editable solo por el admin
+  (HU-38, HU-39).
+- **Decisión**: tabla `configuracion` de una sola fila (`id = 1` con CHECK): `factor_reposicion`
+  (default 2, >= 1), `ancho_min_pasillo_m` (default 2,5, > 0, solo genera advertencias del layout)
+  y `ventana_rotacion_dias` (default 30, 1..365, ventana ABC; antes `almacen.dias_rotacion`).
+  Columnas tipadas, no clave-valor. `GET`/`PUT /configuracion` solo admin; los servicios la leen con
+  `configuracion_service.obtener(db)`.
+- **Alternativas descartadas**: seguir en `almacen` (mezcla medidas físicas, que entran en el
+  `estructura_hash`, con parámetros de negocio); tabla clave-valor genérica (sin CHECK por tipo).
+- **Consecuencias**: `almacen` queda solo con medidas y entrada; se eliminan
+  `/configuracion/reposicion` y los campos de `AlmacenOut`/`AlmacenUpdate`; la migración inserta la
+  fila por defecto; `wms_lectura` necesita `SELECT` sobre `configuracion`.
 
-### ADR-15 Estados esperados del 3D como 200 con bandera, no como 4xx (P-03, P-14, 2026-12-14)
+### ADR-15 Estados esperados del 3D como 200 con bandera, no como 4xx (P-03, P-14, 2026-12-14; ampliada 2026-12-15, P-22)
 - **Contexto**: AC-42/AC-74 piden que "no hay layout publicado" se vea como aviso, no como error;
   AC-67 pide resaltar la ubicación sin ruta con el aviso "No se encontró una ruta por los pasillos".
   El diseño inicial usaba 404 (layout) y 422 (ruta).
 - **Decisión**: `GET /almacen/layout` -> 200 `{publicado, layout | null, mensaje}`;
   `GET /almacen/ruta` -> 200 `{encontrada, motivo: ok | sin_camino | sin_layout, puntos, longitud_m, mensaje}`;
-  `GET /almacen/layout/sincronizacion` sin publicada -> 200 `{publicado: false, ...}`. Los 4xx
-  quedan para errores reales (sesión, permisos, nivel inexistente).
+  `GET /almacen/layout/sincronizacion` sin publicada -> 200 `{publicado: false, ...}`; con layout
+  desactualizado -> 200 `{desactualizado: true, mensaje: "Layout desactualizado: genera uno nuevo"}`
+  (P-22). Los 4xx quedan para errores reales (sesión, permisos, nivel inexistente).
 - **Alternativas descartadas**: mantener 404/422 y que el frontend los trate como casos especiales:
   TanStack Query los toma como error (reintentos por defecto, `isError`, ruido en consola y en el
   monitoreo), obliga a distinguir "no hay layout" de "ruta mal escrita" por el texto del mensaje, y
@@ -423,9 +448,17 @@ La arquitectura original es la de este documento y `docs/diagrams/arquitectura-o
 y no alteran los componentes del diagrama original. Cada cambio futuro se registra aquí con fecha, motivo, impacto y
 el nuevo diagrama en `docs/diagrams/arquitectura-final.mmd`, sin borrar el original.
 
+Las decisiones P-19 a P-25 (2026-12-15) cambian el diseño, pero ninguna afecta código ya
+implementado (solo existen `/salud` y `/health`); no cambian los componentes del diagrama
+original, así que no hace falta `arquitectura-final.mmd` todavía.
+
 | Fecha | Cambio | Motivo | Impacto |
 |---|---|---|---|
-| | | | |
+| 2026-12-15 | Tabla `configuracion` (fila única) con `factor_reposicion`, `ancho_min_pasillo_m` y `ventana_rotacion_dias`; salen de `almacen`; `GET`/`PUT /configuracion` solo admin; se elimina `/configuracion/reposicion` (ADR-14) | Decisión del director P-20 (HU-38, HU-39) | data-model.md, api.md, RN-06/RN-10, MCP `rotacion_producto`; sin código previo |
+| 2026-12-15 | SSE con polling de 3 s solo como respaldo (ADR-05) | Decisión del director P-21 (HU-30), reemplaza P-02 | api.md, sección 3.4, skill `escena-3d-almacen`; AC-48/AC-63 a cargo del analista-pm |
+| 2026-12-15 | Aviso exacto `"Layout desactualizado: genera uno nuevo"`; `estructura_hash` incluye zonas | P-22 (HU-37) | `/almacen/layout/sincronizacion` con `mensaje` |
+| 2026-12-15 | `GET /almacen/layout/{id}` reemplaza `/almacen/layout/versiones/{id}` | P-23 (HU-40) | api.md |
+| 2026-12-15 | Sugerencia ignorable: `/ia/sugerencias/{id}/ignorar` reemplaza `/descartar`, estado `ignorada`, `ia_consultas.resultado_sugerencia` | P-25 (HU-22) | data-model.md, api.md, RN-07 |
 
 ## 9. Pendiente
 

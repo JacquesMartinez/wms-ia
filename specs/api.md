@@ -64,9 +64,8 @@ regla de inventario (RN-01, RN-03, AJUSTE inválido); 409 = conflicto de estado 
 | Movimientos: editar / borrar | 405 | 405 | 405 | 405 |
 | Alertas de stock mínimo, dashboard | sí | sí | sí | sí |
 | Reportes (P-07 a: operario 403) | sí | sí | no | sí |
-| Configuración de reposición: leer | sí | sí | sí | sí |
-| Configuración de reposición: cambiar | sí | no | no | no |
-| IA: pedir / confirmar / descartar sugerencia (P-07 c: consulta 403) | sí | sí | sí | no |
+| Configuración (`GET` y `PUT /configuracion`, P-20) | sí | no | no | no |
+| IA: pedir / confirmar / ignorar sugerencia (P-07 c: consulta 403; P-25) | sí | sí | sí | no |
 | IA: ver una sugerencia | sí | sí | sí | sí |
 | IA: chat (lista blanca de consulta, P-05) | sí | sí | sí | sí |
 | 3D: layout publicado, estado, eventos, buscar, ruta | sí | sí | sí | sí |
@@ -74,6 +73,11 @@ regla de inventario (RN-01, RN-03, AJUSTE inválido); 409 = conflicto de estado 
 
 En la columna, "no" significa 403, salvo la fila de editar/borrar movimientos, que es 405 para
 todos (P-06). `tests/test_permisos.py` debe esperar exactamente estos códigos.
+
+Rol consulta en el frontend (P-24, HU-08, HU-36): ve el 3D, la disponibilidad (stock, búsqueda,
+reportes) y el historial **sin botones de acción** (no se renderizan registrar movimiento, pedir,
+confirmar o ignorar sugerencia, ni editar). Ocultar botones es solo UX: el backend responde 403 a
+cualquier acción de consulta aunque se llame la API directamente (RN-08).
 
 ---
 
@@ -125,8 +129,8 @@ No hay DELETE (los usuarios tienen historia): se desactivan con `activo=false`.
 
 | Método | Ruta | Roles | Request | Respuesta | Errores |
 |---|---|---|---|---|---|
-| GET | `/almacen` | A S O C | | `200 AlmacenOut {nombre, largo_m, ancho_m, alto_m, entrada: {x, z}, ancho_min_pasillo_m, dias_rotacion}` | |
-| PUT | `/almacen` | A | `AlmacenUpdate {nombre, largo_m>0, ancho_m>0, alto_m>0, entrada: {x, z}, ancho_min_pasillo_m>0 (default 2.5, P-15), dias_rotacion 1-365 (default 30, P-16)}` | `200 AlmacenOut` | 422 (entrada fuera de límites, valores fuera de rango) |
+| GET | `/almacen` | A S O C | | `200 AlmacenOut {nombre, largo_m, ancho_m, alto_m, entrada: {x, z}}` | |
+| PUT | `/almacen` | A | `AlmacenUpdate {nombre, largo_m>0, ancho_m>0, alto_m>0, entrada: {x, z}}` (los parámetros configurables están en `/configuracion`, P-20) | `200 AlmacenOut` | 422 (entrada fuera de límites, valores fuera de rango) |
 | GET | `/ubicaciones/arbol` | A S O C | | `200 [ZonaArbol {id, codigo, nombre, pasillos: [{id, codigo, ancho_m, estantes: [{id, codigo, largo_m, fondo_m, alto_m, niveles: [NivelOut]}]}]}]` | |
 | GET / POST | `/ubicaciones/zonas` | GET: A S O C; POST: A | `ZonaCreate {codigo, nombre, descripcion?}` | `200 [ZonaOut]` / `201 ZonaOut` | 409 código duplicado; 422 |
 | PATCH / DELETE | `/ubicaciones/zonas/{id}` | A | `ZonaUpdate` | `200 ZonaOut` / `204` | 404; 409 `"La zona tiene pasillos; elimínelos primero"` |
@@ -162,7 +166,7 @@ Todo cambio de estructura deja el layout publicado potencialmente desactualizado
 | POST | `/movimientos/ajustes` | A S | `AjusteCreate {movimiento_ref_id: int, motivo: str (min 3)}` (sin cantidad: el inverso siempre es total, P-08) | `201 MovimientoOut` (tipo AJUSTE, inverso total del original) | 403 O/C (AC-21); 422 sin referencia o motivo; 404 original; 400 original es AJUSTE o el inverso viola RN-01/RN-03; 409 ya ajustado (uno por original) |
 | GET | `/movimientos` | A S O C | `?producto_id=&nivel_id=` (origen o destino) `&zona_id=&usuario_id=&tipo=&desde=&hasta=&pagina=&tamano=` | `200 Pagina[MovimientoOut]` orden `fecha DESC, id DESC` (AC-22) | 422 (`desde > hasta`) |
 | GET | `/movimientos/{id}` | A S O C | | `200 MovimientoOut` | 404 |
-| PUT / PATCH / DELETE | `/movimientos/{id}` | nadie | | | 405 para todos los roles, incluido consulta (RN-04, AC-19, P-06) |
+| PUT / PATCH / DELETE | `/movimientos/{id}` | nadie | | | 405 para todos los roles, incluido consulta (RN-04, AC-19, P-06, P-19); prueba en `tests/test_movimientos.py` (los tres métodos y el original intacto) |
 
 El usuario y la fecha nunca vienen en el request (RN-05). Tras confirmar la transacción se publica
 el evento SSE `inventario` (y `alerta_stock` si cambia el estado bajo mínimo).
@@ -177,26 +181,47 @@ el evento SSE `inventario` (y `alerta_stock` si cambia el estado bajo mínimo).
 `Ocupacion {carga_kg, capacidad_kg, pct_kg, carga_m3, capacidad_m3, pct_m3, pct, color}` con
 `pct = max(pct_kg, pct_m3)` y `color` según RN-11.
 
-## Reportes y configuración (`routers/reportes.py`)
+## Reportes (`routers/reportes.py`)
 
 | Método | Ruta | Roles | Request | Respuesta | Errores |
 |---|---|---|---|---|---|
 | GET | `/reportes/disponibilidad` | A S C | `?formato=json\|csv\|xlsx\|pdf` (default json) `&categoria=&zona_id=` | json: `200 {generado_en, filas: [{sku, nombre, categoria, unidad_medida, ubicaciones: [{ruta, cantidad}], total}]}`; archivos: `200` con `Content-Type` (`text/csv; charset=utf-8`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `application/pdf`) y `Content-Disposition: attachment; filename="disponibilidad_YYYYMMDD.ext"` (AC-30, AC-32) | 403 O; 422 formato no soportado |
-| GET | `/reportes/reposicion` | A S C | `?formato=json\|csv\|xlsx\|pdf` | json: `200 {generado_en, factor, filas: [{sku, nombre, stock_total, stock_minimo, cantidad_sugerida}], mensaje?: "No hay productos para reponer"}` (AC-31, AC-56) | 403 O; 422 |
-| GET | `/configuracion/reposicion` | A S O C | | `200 {factor: 2.0}` | |
-| PUT | `/configuracion/reposicion` | A | `{factor: number >= 1}` (P-10) | `200 {factor}` | 403; 422 `"El factor de reposición debe ser mayor o igual a 1"` |
+| GET | `/reportes/reposicion` | A S C | `?formato=json\|csv\|xlsx\|pdf` | json: `200 {generado_en, factor, filas: [{sku, nombre, stock_total, stock_minimo, cantidad_sugerida}], mensaje?: "No hay productos para reponer"}` (AC-31, AC-56); `factor` = `configuracion.factor_reposicion` leído por el servicio | 403 O; 422 |
 
 Los archivos se generan desde la **misma** función que el JSON (mismos datos que la pantalla,
 AC-32). CSV con BOM UTF-8 para que Excel muestre bien los acentos.
+Cantidad a reponer (RN-06, AC-56): `cantidad_sugerida = stock_minimo × factor_reposicion − stock_total`,
+solo para productos bajo mínimo (`stock_total < stock_minimo`); con `factor >= 1` siempre es > 0.
+
+## Configuración (`routers/configuracion.py`)
+
+Fila única de la tabla `configuracion` (P-20, HU-38, HU-39). Solo el admin la ve y la cambia; los
+servicios internos (reportes, layout, rotación, MCP) la leen directamente sin pasar por la API.
+`ConfiguracionOut {factor_reposicion, ancho_min_pasillo_m, ventana_rotacion_dias, actualizado_en?, actualizado_por?: {id, username}}`.
+
+| Método | Ruta | Roles | Request | Respuesta | Errores |
+|---|---|---|---|---|---|
+| GET | `/configuracion` | A | | `200 ConfiguracionOut` (por defecto `{factor_reposicion: 2, ancho_min_pasillo_m: 2.5, ventana_rotacion_dias: 30}`) | 403 S O C |
+| PUT | `/configuracion` | A | `ConfiguracionUpdate {factor_reposicion: Decimal >= 1 (máx. 2 decimales), ancho_min_pasillo_m: Decimal > 0 (máx. 2 decimales, < 100), ventana_rotacion_dias: int 1-365}` (los tres obligatorios) | `200 ConfiguracionOut` | 403 S O C; 422 con mensajes en español: `"El factor de reposición debe ser mayor o igual a 1"`, `"El ancho mínimo de pasillo debe ser mayor que cero"`, `"La ventana de rotación debe estar entre 1 y 365 días"` |
+
+Cambiar `ancho_min_pasillo_m` no modifica layouts guardados: las advertencias se recalculan al
+proponer, editar o publicar un borrador. Cambiar `configuracion` no deja desactualizado el layout
+publicado (no forma parte del `estructura_hash`, P-22).
 
 ## IA (`routers/ia.py`)
 
 | Método | Ruta | Roles | Request | Respuesta | Errores |
 |---|---|---|---|---|---|
-| POST | `/ia/sugerir-ubicacion` | A S O | `SugerenciaIn {producto_id, cantidad: Decimal>0, origen_nivel_id?}` | `201 SugerenciaOut {id, producto, cantidad, estado: "pendiente", fuente: "llm"\|"determinista", propuestas: [{nivel_id, ruta, orden, justificacion, ocupacion_resultante_pct}], mensaje?}`; `propuestas: []` + `mensaje "No hay ubicaciones con capacidad suficiente para 20 unidad"` (cantidad + `unidad_medida` del producto) si no hay espacio (AC-34, AC-35, AC-37) | 403 C (P-07 c); 404 producto; 422 (incl. decimales en producto entero) |
+| POST | `/ia/sugerir-ubicacion` | A S O | `SugerenciaIn {producto_id, cantidad: Decimal>0, origen_nivel_id?}` | `201 SugerenciaOut {id, producto, cantidad, estado: "pendiente", consulta_id, fuente: "llm"\|"determinista", propuestas: [{nivel_id, ruta, orden, justificacion, ocupacion_resultante_pct}], mensaje?}`; `propuestas: []` + `mensaje "No hay ubicaciones con capacidad suficiente para 20 unidad"` (cantidad + `unidad_medida` del producto) si no hay espacio (AC-34, AC-35, AC-37) | 403 C (P-07 c); 404 producto; 422 (incl. decimales en producto entero) |
 | GET | `/ia/sugerencias/{id}` | A S O C | | `200 SugerenciaOut` (el 3D la usa para resaltar, AC-46) | 404 |
-| POST | `/ia/sugerencias/{id}/confirmar` | A S O | `{nivel_id}` (uno de los propuestos) | `201 MovimientoOut` (ENTRADA, o TRASLADO si la sugerencia tiene origen; `usuario_id` = quien confirma, AC-36) | 403 C; 404; 409 ya confirmada/descartada; 422 nivel no propuesto; 400 RN-01/RN-03 al confirmar |
-| POST | `/ia/sugerencias/{id}/descartar` | A S O | | `200 SugerenciaOut (estado "descartada")` | 403 C; 404; 409 |
+| POST | `/ia/sugerencias/{id}/confirmar` | A S O | `{nivel_id}` (uno de los propuestos) | `201 MovimientoOut` (ENTRADA, o TRASLADO si la sugerencia tiene origen; `usuario_id` = quien confirma, AC-36) | 403 C; 404; 409 ya confirmada/ignorada; 422 nivel no propuesto; 400 RN-01/RN-03 al confirmar |
+| POST | `/ia/sugerencias/{id}/ignorar` | A S O | (sin cuerpo) | `200 SugerenciaOut (estado "ignorada")`; no crea movimientos ni toca inventario (HU-22, P-25) | 403 C; 404; 409 `"La sugerencia ya fue confirmada o ignorada"` |
+
+Resultado de la sugerencia (P-25): al crearla, `ia_consultas.resultado_sugerencia = "pendiente"`;
+`confirmar` lo pasa a `"aceptada"` e `ignorar` a `"ignorada"`, en la misma transacción que cambia
+`sugerencias_ubicacion.estado`. Una sugerencia que nadie resuelve queda `pendiente` (no hay
+vencimiento en el MVP). Solo puede ignorarla un rol con escritura (A S O); en el MVP cualquiera de
+ellos, no solo quien la pidió (igual que confirmar).
 | POST | `/ia/chat` | A S O C | `ChatIn {pregunta: str (1-1000), historial?: [{rol: "usuario"\|"asistente", texto}] (máx. 10)}` | `200 ChatOut {respuesta, herramientas_usadas: [{nombre, argumentos}], consulta_id}` (AC-38, AC-41) | 422; 503 LLM no disponible (AC-39); 429 `"Demasiadas consultas; espere un momento"` (límite 20/min por usuario) |
 
 Garantías: ningún endpoint de IA escribe en `inventario` ni `movimientos` salvo `confirmar`, que es
@@ -218,17 +243,18 @@ pide modificar datos (AC-41). Cada llamada queda en `ia_consultas`.
 | PUT | `/almacen/layout/borrador` | A | `{layout: Layout}` | `200 LayoutOut` (`origen = manual`, revalidado) | 403; 404 sin borrador; 422 esquema inválido |
 | POST | `/almacen/layout/borrador/publicar` | A | | `200 LayoutOut` (publicado; la anterior pasa a archivado, AC-52) | 403 (AC-52); 404 sin borrador; 422 RN-10 con errores (AC-51; la publicada no cambia) |
 | DELETE | `/almacen/layout/borrador` | A | | `204` (descartar) | 403; 404 |
-| GET | `/almacen/layout/versiones` | A | `?pagina=&tamano=` | `200 Pagina[LayoutResumen {id, version, estado, origen, creado_en, publicado_en}]` | 403 |
-| GET | `/almacen/layout/versiones/{id}` | A | | `200 LayoutOut` (archivada en solo lectura, P-04) | 403; 404 |
-| GET | `/almacen/layout/sincronizacion` | A | | `200 {publicado: bool, desactualizado: bool, niveles_faltantes: [id], niveles_sobrantes: [id], estructura_cambiada: bool}` (AC-55; desactualizado si cambia el conjunto de niveles activos o el `estructura_hash`, sin contar inventario, P-17). Sin publicada: `200 {publicado: false, desactualizado: true, ...}` (mismo criterio que `GET /almacen/layout`) | 403 |
-
-No existe endpoint para restaurar una versión archivada (fuera del alcance, P-04). Las
-`advertencias` del layout (`ESTANTE_SIN_PASILLO`, `PASILLO_ANGOSTO` según
-`almacen.ancho_min_pasillo_m`) no impiden publicar (P-15).
+| GET | `/almacen/layout/versiones` | A | `?pagina=&tamano=` | `200 Pagina[LayoutResumen {id, version, estado, origen, creado_en, publicado_en}]` orden `version DESC` (publicada, archivadas y borrador si existe; HU-40, P-23) | 403 |
+| GET | `/almacen/layout/{id}` | A | `id: int` | `200 LayoutOut` de esa versión, en **solo lectura** (archivada o publicada; HU-40, P-04, P-23). Reemplaza a `/almacen/layout/versiones/{id}`. Se declara después de las rutas literales (`/borrador`, `/versiones`, `/sincronizacion`, `/propuesta`) para que no las capture | 403; 404 `"Versión de layout {id} no encontrada"` |
+| GET | `/almacen/layout/sincronizacion` | A | | `200 {publicado: bool, desactualizado: bool, niveles_faltantes: [id], niveles_sobrantes: [id], estructura_cambiada: bool, mensaje: str \| null}` (AC-55, HU-37; desactualizado si cambia el conjunto de niveles activos o el `estructura_hash`, sin contar inventario, P-17, P-22). Desactualizado: `mensaje = "Layout desactualizado: genera uno nuevo"` (texto exacto, el frontend lo muestra al admin como aviso en la vista 3D). Al día: `mensaje = null`. Sin publicada: `200 {publicado: false, desactualizado: true, ..., mensaje: "Aún no hay un modelo 3D publicado. Un administrador debe revisar y publicar una propuesta."}` (mismo criterio que `GET /almacen/layout`) | 403 |
 | GET | `/almacen/estado` | A S O C | | `200 EstadoOut {generado_en, layout_version: int \| null, niveles: [{nivel_id, carga_kg, carga_m3, ocupacion_pct, color}]}` (RN-11, AC-45; `layout_version` = versión publicada vigente, para la resincronización de AC-75) | |
 | GET | `/almacen/eventos` | A S O C | cabecera Authorization (el cliente usa `fetch` con streaming, no `EventSource`) | `200 text/event-stream`: `event: inventario` `data: {"niveles": [3, 8], "movimiento_id": 120}`; `event: alerta_stock` `data: {"producto_id": 5, "bajo_minimo": true}`; `event: layout` `data: {"version": 4}`; comentario `: ping` cada 25 s (AC-48) | 401 |
 | GET | `/almacen/buscar` | A S O C | `?q=` (SKU o nombre) | `200 [{producto: {id, sku, nombre}, niveles: [{nivel_id, estante_id, ruta, cantidad}]}]`; `[]` si no está en el almacén (AC-44) | 422 |
 | GET | `/almacen/ruta` | A S O C | `?nivel_id=&desde_nivel_id=` (opcional; por defecto la entrada) | `200 RutaOut {encontrada: bool, motivo: "ok" \| "sin_camino" \| "sin_layout", puntos: [[x, z], ...], longitud_m: number \| null, mensaje: str \| null}`. Con camino: `{encontrada: true, motivo: "ok", puntos: [...], longitud_m: 42.5, mensaje: null}`. Sin camino (P-14, AC-67): `{encontrada: false, motivo: "sin_camino", puntos: [], longitud_m: null, mensaje: "No se encontró una ruta por los pasillos"}`. Sin layout publicado (P-03, AC-74): `{encontrada: false, motivo: "sin_layout", puntos: [], longitud_m: null, mensaje: "Aún no hay un modelo 3D publicado. Un administrador debe revisar y publicar una propuesta."}` | 404 `"Nivel {id} no encontrado"` (o nivel no presente en el layout publicado); 422 parámetros inválidos |
+
+No existe endpoint para restaurar una versión archivada (fuera del alcance, P-04): las versiones
+archivadas solo se consultan (P-23); la UI no ofrece editar ni publicar sobre ellas. Las
+`advertencias` del layout (`ESTANTE_SIN_PASILLO`, `PASILLO_ANGOSTO` según
+`configuracion.ancho_min_pasillo_m`) no impiden publicar (P-15).
 
 Ruta (P-14): A* sobre grilla de 0,5 m; transitables = rectángulos de pasillo del layout + franja
 libre desde la entrada; celdas bajo estantes bloqueadas.
@@ -246,14 +272,20 @@ y "no hay ruta" son situaciones normales del negocio, no fallos de la petición;
 - Los códigos 4xx/5xx de estos endpoints sí son errores (sesión vencida, nivel inexistente, caída
   del servidor) y se muestran como tales.
 
-**SSE y reconexión (P-02).** Solo SSE; no hay polling. Al recibir `event: inventario`, el frontend
-invalida la query `almacen-estado` de TanStack Query y la vuelve a pedir una vez (actualización
-disparada por evento). Si la conexión se corta, el cliente se reconecta con espera creciente
-(1 s, 2 s, 5 s, máx. 30 s) y, al reconectar, pide **una sola vez** `GET /almacen/estado` para
-resincronizar (AC-63). Si su `layout_version` coincide con la versión dibujada, solo se actualizan
-colores y contenido sin reconstruir la escena (AC-75); si difiere, se pide `GET /almacen/layout` y
-se reconstruye (equivale a un `event: layout`, AC-76). Esa petición única no cuenta como polling.
-Ninguna query del 3D usa `refetchInterval`.
+**SSE con polling de respaldo (P-02 reemplazada por P-21, HU-30).** El mecanismo principal es SSE
+en `GET /almacen/eventos`. Al recibir `event: inventario`, el frontend invalida la query
+`almacen-estado` de TanStack Query y la vuelve a pedir una vez (actualización disparada por evento).
+Si la conexión se corta, el cliente se reconecta con espera creciente (1 s, 2 s, 5 s, máx. 30 s) y,
+al reconectar, pide **una sola vez** `GET /almacen/estado` para resincronizar (AC-63). Si su
+`layout_version` coincide con la versión dibujada, solo se actualizan colores y contenido sin
+reconstruir la escena (AC-75); si difiere, se pide `GET /almacen/layout` y se reconstruye (equivale
+a un `event: layout`, AC-76).
+**Respaldo:** mientras SSE no esté disponible (el `fetch` a `/almacen/eventos` falla, responde
+distinto de 200 o la conexión está caída y aún no reconecta), la query `almacen-estado` usa
+`refetchInterval: 3000` (polling cada 3 s de `GET /almacen/estado`, que también trae
+`layout_version`). En cuanto SSE vuelve a conectar, `refetchInterval` pasa a `false`. Con SSE
+conectado no hay polling. Es la única query del 3D con `refetchInterval`, y solo condicionado al
+estado de la conexión SSE.
 
 ---
 
@@ -272,7 +304,7 @@ debe decir que no hay información, AC-39).
 | `ocupacion_almacen` | ninguno | `{general: Ocupacion, zonas: [{codigo, nombre, ...Ocupacion}]}` ordenadas por `pct` desc | chat ("¿qué zona está más llena?") |
 | `ocupacion_nivel` | `nivel_id: int` | `{ruta, capacidad_kg, capacidad_m3, carga_kg, carga_m3, ocupacion_pct, color, contenido: [{sku, nombre, cantidad}]}` | chat |
 | `movimientos_recientes` | `producto_id: int \| None`, `nivel_id: int \| None`, `tipo: str \| None` (enum), `dias: int = 7` (máx. 90), `limite: int = 20` | `[{id, tipo, sku, cantidad, origen, destino, usuario, fecha}]` | chat |
-| `rotacion_producto` | `producto_id: int` (la ventana es `almacen.dias_rotacion`, por defecto 30) | `{producto_id, dias, salidas_periodo, clase: "A"\|"B"\|"C"}` (ABC; sin historial = C, P-16) | sugerencias, chat |
+| `rotacion_producto` | `producto_id: int` (la ventana es `configuracion.ventana_rotacion_dias`, por defecto 30) | `{producto_id, ventana_rotacion_dias, salidas_periodo, clase: "A"\|"B"\|"C"}` (ABC; sin historial = C, P-16, P-20) | sugerencias, chat |
 | `niveles_disponibles` | `producto_id: int`, `cantidad: Decimal`, `limite: int = 10` | `[{nivel_id, ruta, zona, capacidad_libre_kg, capacidad_libre_m3, ocupacion_resultante_pct, distancia_entrada_m}]` (solo niveles donde cabe toda la cantidad, RN-03) | sugerencias (AC-35, AC-37) |
 | `estructura_almacen` | ninguno | `{almacen: {largo, ancho, alto, entrada}, zonas: [{id, codigo, nombre, pasillos: [{id, codigo, ancho_m, estantes: [{id, codigo, largo_m, fondo_m, alto_m, niveles: [{nivel_id, numero, alto_m, capacidad_kg, capacidad_m3}]}]}]}]}` | propuesta de layout (AC-54) |
 
