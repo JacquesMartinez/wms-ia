@@ -361,7 +361,7 @@ Se verifica en `tests/test_inventario_consistencia.py` y con el comando
 | fecha | timestamptz | no | now() | UTC, la pone el servidor (RN-05) |
 | movimiento_ref_id | bigint | sí | | FK `movimientos.id`; UNIQUE (un AJUSTE por original, P-08) |
 | motivo | text | sí | | obligatorio en AJUSTE |
-| sugerencia_id | integer | sí | | FK `sugerencias_ubicacion.id`; UNIQUE (RN-07) |
+| sugerencia_id | integer | sí | | FK `sugerencias_ubicacion.id`; UNIQUE (RN-07). La migración 0006 crea la columna y el UNIQUE **sin** la FK (la tabla de sugerencias llega con el módulo de IA, que la agrega) |
 
 Restricciones CHECK (RN-02, RN-05, RN-12):
 

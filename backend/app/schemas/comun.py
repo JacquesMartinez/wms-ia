@@ -1,7 +1,8 @@
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated, Any
 
-from pydantic import AfterValidator, BaseModel, PlainSerializer
+from pydantic import AfterValidator, BaseModel, ConfigDict, PlainSerializer
 from pydantic_core import PydanticCustomError
 
 
@@ -36,3 +37,21 @@ def decimal_positivo(etiqueta: str, max_digitos: int, decimales: int) -> Any:
         return valor
 
     return Annotated[Decimal, AfterValidator(validar)]
+
+
+class SalidaBase(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ProductoRef(SalidaBase):
+    id: int
+    sku: str
+    nombre: str
+
+
+def _a_utc(valor: datetime) -> datetime:
+    """SQLite devuelve fechas sin zona: se interpretan como UTC (RN-05)."""
+    return valor.replace(tzinfo=UTC) if valor.tzinfo is None else valor.astimezone(UTC)
+
+
+FechaUTC = Annotated[datetime, AfterValidator(_a_utc)]

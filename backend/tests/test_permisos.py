@@ -49,7 +49,8 @@ RUTAS_ESCRITURA_PROTEGIDAS = [r for r in RUTAS if r not in PUBLICAS]
 RUTAS_403 = [
     r
     for r in RUTAS_ESCRITURA_PROTEGIDAS
-    if r not in LISTA_BLANCA and not r[1].startswith("/api/v1/movimientos/")
+    if r not in LISTA_BLANCA
+    and not (r[0] in {"PUT", "PATCH", "DELETE"} and r[1].startswith("/api/v1/movimientos/"))
 ]
 
 
@@ -74,11 +75,10 @@ def test_ac_04_consulta_no_escribe_en_ninguna_ruta(
 def test_movimientos_no_se_modifican_405_para_todos(
     client: TestClient, headers, metodo: str, rol: str
 ) -> None:
-    """Se activa cuando existe /movimientos; mientras tanto la ruta no existe (404)."""
-    if not any(
+    """P-06: el 405 llega antes que la guardia RN-08 (consulta no recibe 403)."""
+    assert any(
         r.path.startswith("/api/v1/movimientos") for r in app.routes if isinstance(r, APIRoute)
-    ):
-        pytest.skip("el router de movimientos aún no existe")
+    )
     assert client.request(metodo, "/api/v1/movimientos/1", headers=headers(rol)).status_code == 405
 
 

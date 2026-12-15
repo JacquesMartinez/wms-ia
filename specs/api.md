@@ -168,8 +168,7 @@ zona, pasillo y estante se guardan en mayúsculas. Cuerpos `PATCH` con `null` en
 se ignoran (solo `descripcion` de zona admite `null`). El 409 de capacidad (P-12) lleva
 `niveles_excedidos`; un nivel con una fila de `inventario` (aunque sea con cantidad 0) no se
 borra (409 `"El nivel tiene movimientos; ..."`), y la FK desde `movimientos` da el mismo 409 cuando
-exista. Hasta que exista el módulo de movimientos, `GET /ubicaciones/niveles/{id}` devuelve
-`ultimos_movimientos: []`.
+exista. `GET /ubicaciones/niveles/{id}` devuelve en `ultimos_movimientos` los 5 más recientes.
 Todo cambio de estructura deja el layout publicado potencialmente desactualizado (AC-55, ver
 `/almacen/layout/sincronizacion`).
 
@@ -194,13 +193,19 @@ movimientos.
 | Método | Ruta | Roles | Request | Respuesta | Errores |
 |---|---|---|---|---|---|
 | POST | `/movimientos` | A S O | `MovimientoCreate` = unión discriminada por `tipo`: `EntradaCreate {tipo: "ENTRADA", producto_id, cantidad: Decimal>0 (máx. 3 decimales), destino_nivel_id, motivo?}` / `SalidaCreate {tipo: "SALIDA", producto_id, cantidad, origen_nivel_id, motivo?}` / `TrasladoCreate {tipo: "TRASLADO", producto_id, cantidad, origen_nivel_id, destino_nivel_id, motivo?}` | `201 MovimientoOut` | 400 RN-01 / RN-03; 404 producto o nivel; 422 (RN-02, RN-05, decimales en producto entero, `tipo: "AJUSTE"` no permitido aquí) |
-| POST | `/movimientos/ajustes` | A S | `AjusteCreate {movimiento_ref_id: int, motivo: str (min 3)}` (sin cantidad: el inverso siempre es total, P-08) | `201 MovimientoOut` (tipo AJUSTE, inverso total del original) | 403 O/C (AC-21); 422 sin referencia o motivo; 404 original; 400 original es AJUSTE o el inverso viola RN-01/RN-03; 409 ya ajustado (uno por original) |
+| POST | `/movimientos/{id}/corregir` | A S | `AjusteCreate {motivo: str (min 3)}` (el original es `{id}`; sin cantidad: el inverso siempre es total, P-08) | `201 MovimientoOut` (tipo AJUSTE, `movimiento_ref_id = {id}`, inverso total del original) | 403 O/C (AC-21); 422 sin motivo; 404 el original no existe; 400 original es AJUSTE o el inverso viola RN-01/RN-03; 409 ya ajustado (uno por original) |
 | GET | `/movimientos` | A S O C | `?producto_id=&nivel_id=` (origen o destino) `&zona_id=&usuario_id=&tipo=&desde=&hasta=&pagina=&tamano=` | `200 Pagina[MovimientoOut]` orden `fecha DESC, id DESC` (AC-22) | 422 (`desde > hasta`) |
 | GET | `/movimientos/{id}` | A S O C | | `200 MovimientoOut` | 404 |
 | PUT / PATCH / DELETE | `/movimientos/{id}` | nadie | | | 405 para todos los roles, incluido consulta (RN-04, AC-19, P-06, P-19); prueba en `tests/test_movimientos.py` (los tres métodos y el original intacto) |
 
-El usuario y la fecha nunca vienen en el request (RN-05). Tras confirmar la transacción se publica
-el evento SSE `inventario` (y `alerta_stock` si cambia el estado bajo mínimo).
+El usuario y la fecha nunca vienen en el request (RN-05): si llegan, 422 `"Campo no permitido"`.
+Producto o nivel inactivo al crear: 404; un AJUSTE que devolvería stock a un nivel o producto inactivo: 400
+(`"El nivel {id} está inactivo"`). `desde`/`hasta` son instantes ISO 8601 inclusivos (sin zona = UTC).
+Un 405 fuera de `/movimientos` responde `{"detail": "Método no permitido"}`. Para la pantalla de corrección
+(AC-62) el backend expone `ajustado_por_id` (deshabilita "Corregir") y `GET /movimientos/{id}`; el texto de
+ayuda es del frontend. `ultimos_movimientos` de `GET /ubicaciones/niveles/{id}` ya devuelve `MovimientoOut`.
+Tras confirmar la transacción se publica el evento `inventario` (y `alerta_stock` si cambia el estado bajo
+mínimo) en el punto de extensión `app/core/eventos.py`; el SSE (`/almacen/eventos`) lo consumirá.
 
 ## Alertas y dashboard (`routers/dashboard.py`)
 

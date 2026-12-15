@@ -1,10 +1,11 @@
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, Field
 from pydantic_core import PydanticCustomError
 
-from app.schemas.comun import DecimalJson, decimal_positivo
+from app.schemas.comun import DecimalJson, ProductoRef, SalidaBase, decimal_positivo
+from app.schemas.movimientos import MovimientoOut
 
 Capacidad = decimal_positivo("La capacidad", 10, 2)
 CapacidadM3 = decimal_positivo("La capacidad", 10, 3)
@@ -30,10 +31,6 @@ def _texto(valor: str) -> str:
 
 Codigo = Annotated[str, AfterValidator(_codigo)]
 Nombre = Annotated[str, Field(max_length=80), AfterValidator(_texto)]
-
-
-class SalidaBase(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
 
 
 # --- Zonas ---
@@ -148,21 +145,9 @@ class ZonaArbol(ZonaOut):
     pasillos: list[PasilloArbol]
 
 
-class ProductoRef(SalidaBase):
-    id: int
-    sku: str
-    nombre: str
-
-
 class ContenidoNivel(BaseModel):
     producto: ProductoRef
     cantidad: DecimalJson
-
-
-class MovimientoResumen(BaseModel):
-    """Marcador: se completa con MovimientoOut cuando exista el módulo de movimientos."""
-
-    id: int
 
 
 class NivelDetalle(BaseModel):
@@ -172,4 +157,4 @@ class NivelDetalle(BaseModel):
     carga_m3: DecimalJson
     ocupacion_pct: DecimalJson
     color: str
-    ultimos_movimientos: list[MovimientoResumen] = Field(default_factory=list)
+    ultimos_movimientos: list[MovimientoOut] = Field(default_factory=list)

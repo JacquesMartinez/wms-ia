@@ -1,6 +1,5 @@
 """CRUD de zonas, pasillos, estantes y niveles (solo admin escribe) y árbol con ocupación."""
 
-from collections.abc import Iterable
 from decimal import Decimal
 from typing import Any
 
@@ -35,7 +34,8 @@ from app.schemas.ubicaciones import (
     ZonaCreate,
     ZonaUpdate,
 )
-from app.services import ocupacion_service
+from app.services import movimiento_service, ocupacion_service
+from app.services.rutas import rutas_niveles
 
 MSG_CONFLICTO = "Conflicto con datos existentes"
 
@@ -64,22 +64,6 @@ def _fmt(valor: Decimal) -> str:
 
 
 # --- Rutas legibles ---
-
-
-def rutas_niveles(db: Session, nivel_ids: Iterable[int] | None = None) -> dict[int, str]:
-    """`Zona A › Pasillo 1 › Estante E3 › Nivel 2` por nivel, armada por JOIN."""
-    consulta = (
-        select(Nivel.id, Nivel.numero, Estante.codigo, Pasillo.codigo, Zona.codigo)
-        .join(Estante, Estante.id == Nivel.estante_id)
-        .join(Pasillo, Pasillo.id == Estante.pasillo_id)
-        .join(Zona, Zona.id == Pasillo.zona_id)
-    )
-    if nivel_ids is not None:
-        consulta = consulta.where(Nivel.id.in_(list(nivel_ids)))
-    return {
-        nid: f"Zona {z} › Pasillo {p} › Estante {e} › Nivel {n}"
-        for nid, n, e, p, z in db.execute(consulta)
-    }
 
 
 def _nivel_out(nivel: Nivel, ruta: str) -> NivelOut:
@@ -324,7 +308,7 @@ def detalle_nivel(db: Session, nivel_id: int) -> NivelDetalle:
         carga_m3=carga_m3,
         ocupacion_pct=pct,
         color=color,
-        ultimos_movimientos=[],  # llegan con el módulo de movimientos
+        ultimos_movimientos=movimiento_service.ultimos_de_nivel(db, nivel_id, 5),
     )
 
 
