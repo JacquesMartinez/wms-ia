@@ -17,19 +17,22 @@ El esquema vive en backend/app/schemas/layout.py (Pydantic) y frontend/src/almac
 1. Leer la estructura registrada y sus medidas (herramienta MCP estructura_almacen). El admin
    registra jerarquía, medidas y entrada; la IA solo propone posiciones (x, z, rotación).
 2. Pedir al LLM (OpenRouter) el layout en JSON. Prompt: respeta medidas y capacidades, pasillos
-   de al menos `almacen.ancho_min_pasillo_m` (2,5 m por defecto, configurable), estantes alineados
+   de al menos `configuracion.ancho_min_pasillo_m` (2,5 m por defecto, configurable), estantes alineados
    a su pasillo, zona de alta rotación cerca de la entrada.
 3. Validar: Pydantic + validar_layout().
    - Errores bloqueantes (RN-10): cada nivel_id activo exactamente una vez, todo dentro del
      almacén, sin solapes entre estantes (cajas AABB).
    - Advertencias NO bloqueantes (campo `advertencias`): estante que no toca su pasillo
-     (ESTANTE_SIN_PASILLO) y pasillo más angosto que `almacen.ancho_min_pasillo_m`
+     (ESTANTE_SIN_PASILLO) y pasillo más angosto que `configuracion.ancho_min_pasillo_m`
      (PASILLO_ANGOSTO). No impiden publicar.
 4. Si falla: reintentar 1 vez enviando la lista de errores. Si vuelve a fallar: generador
    determinista en grilla (fallback). Anotar en ia_consultas cuál se usó.
-5. Guardar como modelos_3d con estado=borrador y `estructura_hash` (medidas del almacén y de la
-   estructura, sin inventario). Solo admin publica (RN-09). Como máximo una publicada y como máximo
-   un borrador; al publicar, la anterior pasa a `archivado` (solo lectura, solo admin, no se restaura).
+5. Guardar como modelos_3d con estado=borrador y `estructura_hash` (zonas, pasillos, estantes y
+   niveles con sus medidas, más medidas y entrada del almacén; sin inventario ni configuracion).
+   Si el hash actual no coincide con el del publicado, el admin ve "Layout desactualizado: genera
+   uno nuevo" (GET /almacen/layout/sincronizacion). Solo admin publica (RN-09). Como máximo una
+   publicada y como máximo un borrador; al publicar, la anterior pasa a `archivado` (solo lectura,
+   solo admin, no se restaura; se ve con GET /almacen/layout/versiones y /almacen/layout/{id}).
 
 ## Render (frontend/src/almacen3d)
 - <Canvas> + <OrbitControls>; piso = largo x ancho; estantes y niveles con <Instances> de cajas
@@ -42,18 +45,22 @@ El esquema vive en backend/app/schemas/layout.py (Pydantic) y frontend/src/almac
   búsqueda 3D muestra el mismo aviso ("Aún no hay un modelo 3D publicado. Un administrador debe
   revisar y publicar una propuesta.").
 - La geometría sale del layout publicado. La ocupación sale de GET /almacen/estado y se actualiza
-  SOLO por SSE (GET /api/v1/almacen/eventos, con `fetch` streaming para enviar Authorization).
-  Prohibido el polling: ninguna query del 3D usa `refetchInterval` (AC-48).
+  por SSE (GET /api/v1/almacen/eventos, con `fetch` streaming para enviar Authorization).
+  Polling SOLO de respaldo (P-21): mientras SSE no esté conectado (falla el fetch, status != 200
+  o conexión caída), la query `almacen-estado` usa `refetchInterval: 3000`; con SSE conectado,
+  `refetchInterval: false`. Ninguna otra query del 3D usa `refetchInterval`.
   - `event: inventario` -> invalidar la query `almacen-estado` (una petición por evento).
   - `event: layout` -> recargar GET /almacen/layout.
   - Si se corta la conexión: reconectar con espera creciente (1 s, 2 s, 5 s, máx. 30 s) y, al
-    reconectar, pedir GET /almacen/estado UNA sola vez para resincronizar (no cuenta como polling).
+    reconectar, pedir GET /almacen/estado UNA sola vez para resincronizar y apagar el polling.
     Si `estado.layout_version` es la dibujada, solo actualizar colores/contenido (no reconstruir
     la escena); si cambió, recargar el layout.
 - Clic en un nivel -> panel lateral: contenido, capacidad usada/total y últimos 5 movimientos.
 - Búsqueda -> GET /almacen/buscar?q= -> niveles resaltados (contorno pulsante) + cámara que vuela
   hasta ahí + ruta.
-- Sugerencias de la IA (/ia/sugerir-ubicacion) -> niveles en color de acento.
+- Sugerencias de la IA (/ia/sugerir-ubicacion) -> niveles en color de acento; el usuario confirma
+  o ignora (POST /ia/sugerencias/{id}/ignorar).
+- Rol consulta: ve el 3D sin botones de acción (no se renderizan); el backend igual responde 403.
 - Etiquetas de zona y pasillo con <Text> de drei.
 
 ## Ruta más corta (backend/app/services/ruta_service.py)
@@ -68,10 +75,11 @@ El esquema vive en backend/app/schemas/layout.py (Pydantic) y frontend/src/almac
 
 ## Pruebas
 - test_layout_validacion: nivel faltante, duplicado, fuera de límites o solapado -> inválido;
-  pasillo de 1,2 m con ancho_min_pasillo_m=2,5 -> solo advertencia (sigue válido); con
-  ancho_min_pasillo_m=1,2 -> sin advertencia.
+  pasillo de 1,2 m con configuracion.ancho_min_pasillo_m=2,5 -> solo advertencia (sigue válido);
+  con ancho_min_pasillo_m=1,2 -> sin advertencia.
 - test_ruta: en una grilla conocida, la ruta no cruza estantes y tiene el largo esperado; destino
   encerrado -> encontrada=false.
-- Visor (Vitest): sin layout publicado muestra el aviso y no crea meshes; no hay refetchInterval.
+- Visor (Vitest): sin layout publicado muestra el aviso y no crea meshes; con SSE conectado no
+  hay refetchInterval; con SSE caído, refetchInterval = 3000 y se apaga al reconectar.
 - test_layout_publicar: operario o supervisor -> 403; admin -> 200 y pasa a publicado.
 - Visor (Vitest): con el layout de prueba monta y crea un mesh por nivel.

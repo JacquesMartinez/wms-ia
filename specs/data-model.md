@@ -2,7 +2,8 @@
 
 Motor: **PostgreSQL 16** en producción; **SQLite en memoria** en pruebas. ORM: SQLAlchemy 2
 (estilo 2.0, `Mapped[]` / `mapped_column`), migraciones con Alembic. Reglas: `specs/business-rules.md`.
-Las referencias `P-xx` remiten a la sección "Decisiones tomadas" de business-rules.md (2026-12-14).
+Las referencias `P-xx` remiten a la sección "Decisiones tomadas" de business-rules.md (P-01..P-18
+del 2026-12-14; P-19..P-25 del 2026-12-15).
 
 ## Convenciones
 
@@ -48,10 +49,15 @@ erDiagram
         numeric alto_m
         numeric entrada_x
         numeric entrada_z
-        numeric factor_reposicion "default 2, CHECK >= 1"
-        numeric ancho_min_pasillo_m "default 2.5"
-        smallint dias_rotacion "default 30"
         timestamptz actualizado_en
+    }
+    CONFIGURACION {
+        smallint id PK "siempre 1"
+        numeric factor_reposicion "default 2, CHECK >= 1"
+        numeric ancho_min_pasillo_m "default 2.5, CHECK > 0"
+        smallint ventana_rotacion_dias "default 30, CHECK 1..365"
+        timestamptz actualizado_en
+        int actualizado_por FK
     }
     ZONAS {
         int id PK
@@ -122,7 +128,7 @@ erDiagram
         numeric cantidad "NUMERIC(14,3), CHECK > 0"
         int origen_nivel_id FK
         int usuario_id FK
-        string estado "pendiente|confirmada|descartada"
+        string estado "pendiente|confirmada|ignorada"
         json propuestas
         string fuente "llm|determinista"
         int nivel_confirmado_id FK
@@ -141,6 +147,7 @@ erDiagram
         string proveedor
         string modelo
         string estado "ok|error|fallback"
+        string resultado_sugerencia "pendiente|aceptada|ignorada, solo tipo sugerencia"
         int duracion_ms
         timestamptz creado_en
     }
@@ -153,7 +160,7 @@ erDiagram
         json errores
         json advertencias
         string origen "ia|determinista|manual"
-        string estructura_hash "SHA-256, sin inventario"
+        string estructura_hash "SHA-256 de zonas, pasillos, estantes y niveles, sin inventario"
         int ia_consulta_id FK
         int creado_por FK
         int publicado_por FK
@@ -179,10 +186,12 @@ erDiagram
     IA_CONSULTAS |o--o| SUGERENCIAS_UBICACION : origina
     IA_CONSULTAS |o--o| MODELOS_3D : genera
     USUARIOS ||--o{ MODELOS_3D : "crea / publica"
+    USUARIOS |o--o{ CONFIGURACION : "actualiza"
 ```
 
 `ALMACEN` es una tabla de una sola fila (alcance: un solo almacén); no tiene FK hacia zonas porque
-no hay más de un almacén (HU-33 Won't).
+no hay más de un almacén (HU-33 Won't). `CONFIGURACION` también es de una sola fila (P-20) y no se
+relaciona con otras tablas salvo `actualizado_por`.
 
 ## Tablas
 
@@ -212,15 +221,30 @@ No se borran usuarios (tienen movimientos): se desactivan. Índices: el UNIQUE d
 | alto_m | numeric(6,2) | no | | `CHECK > 0`; eje y |
 | entrada_x | numeric(8,2) | no | 0 | `CHECK (entrada_x BETWEEN 0 AND largo_m)` |
 | entrada_z | numeric(8,2) | no | 0 | `CHECK (entrada_z BETWEEN 0 AND ancho_m)` |
-| factor_reposicion | numeric(5,2) | no | 2 | `CHECK (factor_reposicion >= 1)` (AC-56, decisión P-10) |
-| ancho_min_pasillo_m | numeric(4,2) | no | 2.50 | `CHECK > 0`; umbral de la advertencia `PASILLO_ANGOSTO` del layout (P-15; p. ej. 1,2 m en retail) |
-| dias_rotacion | smallint | no | 30 | `CHECK (dias_rotacion BETWEEN 1 AND 365)`; ventana de la clasificación ABC (P-16) |
 | actualizado_en | timestamptz | sí | | |
 | actualizado_por | integer | sí | | FK `usuarios.id` |
 
 La crea el seed. Origen de coordenadas (0,0) en la esquina de la entrada (skill escena-3d-almacen).
 El admin registra aquí las medidas y la entrada (P-13); las posiciones de zonas, pasillos y
-estantes las propone la IA en el layout.
+estantes las propone la IA en el layout. Los parámetros configurables (factor de reposición, ancho
+mínimo de pasillo, ventana de rotación) **no** viven aquí: están en `configuracion` (P-20).
+
+### configuracion (parámetros del sistema, una sola fila)
+
+| columna | tipo | nulo | default | notas |
+|---|---|---|---|---|
+| id | smallint | no | 1 | PK, `CHECK (id = 1)`: una sola fila (`ck_configuracion_una_fila`) |
+| factor_reposicion | numeric(5,2) | no | 2 | `CHECK (factor_reposicion >= 1)` (RN-06, AC-56, P-10) |
+| ancho_min_pasillo_m | numeric(4,2) | no | 2.50 | `CHECK (ancho_min_pasillo_m > 0)`; umbral de la advertencia `PASILLO_ANGOSTO` del layout (P-15; p. ej. 1,2 m en retail) |
+| ventana_rotacion_dias | smallint | no | 30 | `CHECK (ventana_rotacion_dias BETWEEN 1 AND 365)`; ventana de la clasificación ABC (P-16) |
+| actualizado_en | timestamptz | sí | | |
+| actualizado_por | integer | sí | | FK `usuarios.id` (siempre un admin) |
+
+La crea la migración con los valores por defecto (`INSERT ... (id) VALUES (1)`), así existe aunque
+no se corra el seed. Solo el admin la lee y la cambia por la API (`GET/PUT /configuracion`); los
+servicios internos (`alerta_service`/`reporte_service`, `layout_service`, rotación ABC y las
+herramientas MCP) leen la fila directamente con `configuracion_service.obtener(db)`. No se borra ni
+se inserta otra fila. El rol `wms_lectura` (MCP) tiene `SELECT` sobre esta tabla.
 
 ### zonas
 
@@ -295,7 +319,7 @@ nunca tuvo movimientos (FK RESTRICT -> 409).
 Índices: `ux_productos_sku`, `ix_productos_categoria`; en PostgreSQL además
 `ix_productos_nombre_trgm` GIN (`nombre gin_trgm_ops`) para `ILIKE '%texto%'` (AC-29, búsqueda < 2 s;
 con 1000 productos basta un escaneo, el índice es para crecer). La rotación no se guarda: se calcula
-(P-16) como clase ABC por cantidad de salidas en los últimos `almacen.dias_rotacion` días
+(P-16) como clase ABC por cantidad de salidas en los últimos `configuracion.ventana_rotacion_dias` días
 (A = 20 % superior, B = 30 % siguiente, C = resto; sin historial = C). Cambiar `peso_kg` o medidas
 de un producto con stock que dejaría un nivel excedido se rechaza con 409 (P-12).
 
@@ -368,7 +392,8 @@ CREATE TRIGGER movimientos_inmutables BEFORE UPDATE OR DELETE ON movimientos
   FOR EACH ROW EXECUTE FUNCTION fn_movimientos_inmutables();
 ```
 
-Además, listeners ORM `before_update`/`before_delete` en `Movimiento` (cubre SQLite).
+Además, listeners ORM `before_update`/`before_delete` en `Movimiento` (cubre SQLite). En la API,
+PUT/PATCH/DELETE sobre `/movimientos/{id}` responden 405 (`tests/test_movimientos.py`, P-19).
 
 ### sugerencias_ubicacion
 
@@ -379,18 +404,21 @@ Además, listeners ORM `before_update`/`before_delete` en `Movimiento` (cubre SQ
 | cantidad | numeric(14,3) | no | | `CHECK > 0` |
 | origen_nivel_id | integer | sí | | FK `niveles.id`; si se informa, al confirmar se crea TRASLADO; si no, ENTRADA |
 | usuario_id | integer | no | | FK `usuarios.id`, quien solicita |
-| estado | varchar(12) | no | 'pendiente' | CHECK `IN ('pendiente','confirmada','descartada')` |
+| estado | varchar(12) | no | 'pendiente' | CHECK `IN ('pendiente','confirmada','ignorada')` (`ignorada` = el usuario la ignoró, HU-22, P-25) |
 | propuestas | json/jsonb | no | | `[{"nivel_id", "ruta", "orden", "justificacion", "ocupacion_resultante_pct"}]`; puede ser `[]` (AC-37) |
 | fuente | varchar(12) | no | | CHECK `IN ('llm','determinista')` (determinista = respaldo si el LLM falla) |
 | nivel_confirmado_id | integer | sí | | FK `niveles.id` |
 | confirmada_por | integer | sí | | FK `usuarios.id` |
-| ia_consulta_id | integer | sí | | FK `ia_consultas.id` |
+| ia_consulta_id | integer | sí | | FK `ia_consultas.id`; `sugerencia_service` siempre crea la fila de `ia_consultas` (también con `fuente = determinista`, `estado = fallback`), así que en la práctica no queda nulo |
 | creado_en | timestamptz | no | now() | |
-| resuelta_en | timestamptz | sí | | |
+| resuelta_en | timestamptz | sí | | al confirmar o ignorar |
 
 CHECK `ck_sug_confirmada`: `estado <> 'confirmada' OR (nivel_confirmado_id IS NOT NULL AND confirmada_por IS NOT NULL AND resuelta_en IS NOT NULL)`.
 Índices: `ix_sug_usuario_creado (usuario_id, creado_en DESC)`, `ix_sug_estado`.
 El movimiento resultante se enlaza desde `movimientos.sugerencia_id` (trazabilidad RN-07).
+Al confirmar (`estado = confirmada`) o ignorar (`estado = ignorada`), el servicio actualiza en la
+misma transacción `ia_consultas.resultado_sugerencia` (`aceptada` / `ignorada`) de la consulta
+enlazada (P-25).
 
 ### ia_consultas (auditoría de IA)
 
@@ -405,14 +433,19 @@ El movimiento resultante se enlaza desde `movimientos.sugerencia_id` (trazabilid
 | proveedor | varchar(20) | no | | `openrouter` o `mock` |
 | modelo | varchar(100) | sí | | valor de `LLM_MODEL` |
 | estado | varchar(10) | no | | CHECK `IN ('ok','error','fallback')` |
+| resultado_sugerencia | varchar(10) | sí | | CHECK `IN ('pendiente','aceptada','ignorada')`; solo para `tipo = 'sugerencia'` (se crea `pendiente`; `aceptada` al confirmar el movimiento, `ignorada` con `POST /ia/sugerencias/{id}/ignorar`; HU-22, P-25) |
 | error | text | sí | | mensaje técnico (sin secretos) |
 | duracion_ms | integer | sí | | |
 | tokens_entrada | integer | sí | | |
 | tokens_salida | integer | sí | | |
 | creado_en | timestamptz | no | now() | |
 
+CHECK `ck_iac_resultado_sugerencia`:
+`(tipo = 'sugerencia' AND resultado_sugerencia IS NOT NULL) OR (tipo <> 'sugerencia' AND resultado_sugerencia IS NULL)`.
 Índices: `ix_iac_usuario_creado (usuario_id, creado_en DESC)`, `ix_iac_tipo_creado (tipo, creado_en DESC)`.
-Es auditoría escrita por el sistema (P-05). Nunca guarda la API key ni cabeceras.
+Es auditoría escrita por el sistema (P-05). Nunca guarda la API key ni cabeceras. Solo
+`resultado_sugerencia`, `respuesta` y las métricas se completan después del INSERT; el resto no
+se modifica.
 
 ### modelos_3d (layouts versionados)
 
@@ -426,7 +459,7 @@ Es auditoría escrita por el sistema (P-05). Nunca guarda la API key ni cabecera
 | errores | json/jsonb | no | `[]` | errores RN-10 bloqueantes |
 | advertencias | json/jsonb | no | `[]` | reglas no bloqueantes (P-15) |
 | origen | varchar(12) | no | | CHECK `IN ('ia','determinista','manual')` |
-| estructura_hash | varchar(64) | no | | SHA-256 de la estructura al generar: medidas y entrada del almacén, pasillos (ancho), estantes (medidas), niveles activos (id, número, alto, capacidades). **No** incluye inventario (AC-55, P-17) |
+| estructura_hash | varchar(64) | no | | SHA-256 de la estructura al generar, sobre un JSON canónico (claves ordenadas, ids ascendentes): zonas (id, código), pasillos (id, zona, ancho), estantes (id, pasillo, medidas), niveles activos (id, estante, número, alto, capacidades), más medidas y entrada del almacén. **No** incluye inventario ni `configuracion` (AC-55, P-17, P-22). Si no coincide con el hash de la estructura actual, el admin ve `"Layout desactualizado: genera uno nuevo"` |
 | ia_consulta_id | integer | sí | | FK `ia_consultas.id` |
 | creado_por | integer | no | | FK `usuarios.id` |
 | creado_en | timestamptz | no | now() | |
@@ -458,17 +491,18 @@ Los índices parciales funcionan en PostgreSQL y SQLite (SQLAlchemy:
 | RN-03 | `niveles.capacidad_kg/m3 CHECK > 0`; `productos.peso_kg` y `volumen_m3` (calculada) para obtener la carga con `ix_inventario_nivel_id`. La comparación contra la capacidad es del servicio (no se puede expresar como CHECK de fila). |
 | RN-04 | Trigger `movimientos_inmutables` (PG) + listeners ORM; `inventario` separa el saldo mutable del historial inmutable. |
 | RN-05 | `usuario_id` y `fecha` NOT NULL con `server_default now()` (timestamptz UTC); CHECK por tipo. |
-| RN-06 | `productos.stock_minimo CHECK >= 0` + agregación sobre `inventario`; `almacen.factor_reposicion CHECK >= 1` para la cantidad sugerida (AC-56, P-10). Sin tabla de alertas: se calculan siempre. |
+| RN-06 | `productos.stock_minimo CHECK >= 0` + agregación sobre `inventario`; `configuracion.factor_reposicion CHECK >= 1` para la cantidad sugerida (AC-56, P-10, P-20). Sin tabla de alertas: se calculan siempre. |
 | RN-07 | `sugerencias_ubicacion` separada de `movimientos`; el vínculo `movimientos.sugerencia_id` UNIQUE solo existe tras confirmar; `estado` evita doble confirmación. |
 | RN-08 | `usuarios.rol CHECK`; el control es de la API (no del modelo). |
 | RN-09 | Índices únicos parciales "como máximo un publicado" y "como máximo un borrador" (P-03); `ck_m3d_datos_publicacion`; `estado archivado` para el historial (P-04). |
-| RN-10 | `niveles.id` = `nivel_id` del layout; `niveles.activo` define el conjunto que debe aparecer; `almacen.largo/ancho/alto` son los límites; `valido`/`errores` guardan el resultado; `advertencias` con umbral `almacen.ancho_min_pasillo_m` (P-15); `estructura_hash` para AC-55 (P-17); `ck_m3d_publicado_valido`. |
+| RN-10 | `niveles.id` = `nivel_id` del layout; `niveles.activo` define el conjunto que debe aparecer; `almacen.largo/ancho/alto` son los límites; `valido`/`errores` guardan el resultado; `advertencias` con umbral `configuracion.ancho_min_pasillo_m` (P-15, P-20); `estructura_hash` para AC-55 (P-17); `ck_m3d_publicado_valido`. |
 | RN-11 | Datos para `ocupacion = max(kg, m³)`: capacidades en `niveles` y carga desde `inventario` × `productos`. El color no se guarda. |
 | RN-12 | `ck_mov_ajuste` (referencia + motivo), `ck_mov_ref_solo_ajuste`, UNIQUE `movimiento_ref_id` (un AJUSTE por original). |
 
 ## Datos semilla (`python -m app.seed`)
 
-- Fila `almacen` (40 × 25 × 8 m, entrada en (0, 12), factor 2).
+- Fila `almacen` (40 × 25 × 8 m, entrada en (0, 12)). La fila `configuracion` (factor 2,
+  ancho mínimo 2,5 m, ventana 30 días) la crea la migración.
 - Un usuario por rol: `admin`, `supervisor`, `operario`, `consulta` (contraseñas solo en
   `.env.example` como marcador; los valores reales se fijan por variable de entorno).
 - Estructura de ejemplo (2 zonas, 4 pasillos, ~16 estantes, 4 niveles por estante), ~50 productos

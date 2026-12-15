@@ -3,7 +3,8 @@
 Fuente: `CLAUDE.md` (enunciados literales), `specs/outcome.md`, `specs/acceptance-criteria.md` y
 decisiones del director registradas en `specs/backlog.md` (2026-12-14).
 Este archivo **detalla** las reglas; no cambia su sentido. Las ambigüedades detectadas (P-01 a
-P-18) las resolvió el director el 2026-12-14: ver [Decisiones tomadas](#decisiones-tomadas).
+P-18) las resolvió el director el 2026-12-14 y las decisiones P-19 a P-25 son del 2026-12-15
+(reemplazan a las anteriores donde chocan): ver [Decisiones tomadas](#decisiones-tomadas).
 
 Documentos relacionados: `specs/data-model.md` (restricciones de BD), `specs/api.md`
 (endpoints, matriz de roles y formato de errores), `specs/architecture.md` (capas y ADR).
@@ -159,7 +160,8 @@ inventario (outcome, problema "No hay trazabilidad").
 **Error.** `405` - `"Los movimientos no se pueden modificar ni eliminar; registre un AJUSTE"`.
 Se usa 405 para **todos** los roles, incluido consulta (P-06): FastAPI resuelve la ruta y el método
 antes de ejecutar las dependencias, así que la guardia de RN-08 nunca llega a ejecutarse. Las
-pruebas esperan 405 en todos los casos.
+pruebas esperan 405 en todos los casos: `tests/test_movimientos.py` prueba PUT, PATCH y DELETE
+sobre `/api/v1/movimientos/{id}` y comprueba que el original no cambió (HU-12, P-19).
 
 **Criterios de aceptación.** AC-19, AC-20 ("el original no cambia"), AC-61 (el historial conserva
 original, AJUSTE y movimiento nuevo).
@@ -214,13 +216,16 @@ el stock total vuelve a ser `>= stock_minimo`. Con `stock_minimo = 0` nunca hay 
 - Mismo cálculo reutilizado por: dashboard, `GET /api/v1/alertas/stock-minimo`, reporte de
   reposición y la herramienta MCP `productos_bajo_minimo` (una sola implementación).
 - Tras cada movimiento, si el producto cruza el umbral, se emite el evento SSE `alerta_stock`
-  (aviso inmediato en pantallas abiertas; AC-48 prohíbe polling).
-- Cantidad sugerida a reponer (AC-56): `max(0, stock_minimo × factor - stock_total)`, con `factor`
-  en `almacen.factor_reposicion` (por defecto 2, solo el admin lo cambia; `factor >= 1`, P-10, lo
-  que garantiza cantidad sugerida > 0 para todo producto bajo mínimo, AC-31).
+  (aviso inmediato en pantallas abiertas; SSE es el mecanismo principal, P-21).
+- Cantidad a reponer (AC-56, HU-38): `cantidad_sugerida = stock_minimo × factor_reposicion − stock_total`
+  (`stock_total` = stock actual), calculada solo para productos bajo mínimo. `factor_reposicion`
+  vive en la tabla `configuracion` (fila única, por defecto 2, solo el admin lo cambia con
+  `PUT /configuracion`; P-20). Como `factor >= 1` (P-10) y `stock_total < stock_minimo`, el
+  resultado siempre es > 0 (AC-31), coherente con RN-06: no hace falta `max(0, ...)`.
+  Ejemplo: mínimo 10, factor 2, stock 4 -> reponer 16.
 
 **Error.** No genera errores HTTP. Validaciones asociadas: `stock_minimo >= 0` (422, AC-08);
-`factor >= 1` (422 `"El factor de reposición debe ser mayor o igual a 1"`, P-10).
+`factor_reposicion >= 1` (422 `"El factor de reposición debe ser mayor o igual a 1"`, P-10, P-20).
 
 **Criterios de aceptación.** AC-25, AC-26, AC-27, AC-31, AC-56.
 
@@ -242,13 +247,17 @@ cuando un usuario con permiso de escritura confirma una de las propuestas se cre
   validaciones RN-01/03/05) y marca la sugerencia `confirmada` en la misma transacción.
 - El servidor MCP no tiene herramientas de escritura (AC-40), así que el LLM no puede crear
   movimientos aunque lo intente.
+- La sugerencia se puede **ignorar** (HU-22, P-25): `POST /ia/sugerencias/{id}/ignorar` la pasa a
+  `ignorada` sin tocar inventario ni movimientos. `ia_consultas.resultado_sugerencia` registra el
+  desenlace: `pendiente` al sugerir, `aceptada` al confirmar el movimiento, `ignorada` al ignorarla
+  (misma transacción que el cambio de estado).
 - Sin niveles viables: respuesta 200 con `propuestas: []` y mensaje
   `"No hay ubicaciones con capacidad suficiente para {cantidad} {unidad_medida}"`; nunca se inventa una
   (AC-37).
 
 **Error.**
 - `403` - `"No tiene permisos para realizar esta acción"` (consulta que confirma, AC-36).
-- `409` - `"La sugerencia ya fue confirmada o descartada"`.
+- `409` - `"La sugerencia ya fue confirmada o ignorada"`.
 - `422` - `"El nivel elegido no forma parte de la sugerencia"`.
 - `400` - errores RN-01/RN-03 si al confirmar ya no hay capacidad o stock.
 
@@ -273,6 +282,10 @@ sugerencias). Puede leer dashboard, reportes, stock, layout publicado y usar el 
 - Consulta además: ve el historial de movimientos en solo lectura, no puede pedir sugerencias
   de ubicación (403) ni ver el borrador del layout (403) (P-07). El operario no ve reportes (403).
 - Excepción de código: editar o borrar movimientos da 405 también para consulta (RN-04, P-06).
+- Frontend (P-24, HU-08, HU-36): consulta ve el 3D y la disponibilidad sin botones de acción; si
+  igual intenta una acción por la API, el backend responde 403. Ocultar botones no sustituye la
+  validación del backend.
+- `GET` y `PUT /configuracion` son solo del admin (403 para el resto, P-20).
 - El rol se lee de la BD en cada petición (no solo del token), así un cambio de rol aplica de
   inmediato.
 
@@ -328,7 +341,7 @@ si está vacía:
 
 Reglas adicionales (P-15) que generan **advertencias no bloqueantes** (`advertencias`, no
 `errores`): estante que no toca su pasillo (`ESTANTE_SIN_PASILLO`) y pasillo más angosto que
-`almacen.ancho_min_pasillo_m` (por defecto 2,5 m, configurable por el admin;
+`configuracion.ancho_min_pasillo_m` (por defecto 2,5 m, configurable por el admin, P-20;
 `PASILLO_ANGOSTO`). No impiden publicar.
 
 **Justificación.** Indicador I7: 100 % de las ubicaciones representadas en su posición correcta;
@@ -342,9 +355,15 @@ BD en `tests/test_layout_validacion.py`). Se ejecuta al proponer (para guardar `
 `{"detail": {"mensaje": "El layout no es válido", "errores": [{"codigo": "NIVEL_FALTANTE", "nivel_id": 7, "mensaje": "El nivel 7 (Zona A › Pasillo 1 › Estante E3 › Nivel 2) no aparece en el layout"}]}}`.
 Al publicar un borrador inválido la versión publicada no cambia (AC-51).
 
-**Layout desactualizado (AC-55, P-17).** El publicado está desactualizado si cambia el conjunto de
-niveles activos o el `estructura_hash` (SHA-256 de las medidas del almacén, incluida la entrada, de
-los pasillos, estantes y niveles; **no** incluye inventario).
+**Layout desactualizado (AC-55, P-17, P-22).** Cada layout guarda `estructura_hash` (SHA-256 de
+zonas, pasillos, estantes y niveles con sus medidas, más las medidas y la entrada del almacén;
+**no** incluye inventario ni `configuracion`). El publicado está desactualizado si el hash de la
+estructura actual no coincide con el suyo o cambia el conjunto de niveles activos. En ese caso el
+admin ve el aviso `"Layout desactualizado: genera uno nuevo"` (`GET /almacen/layout/sincronizacion`).
+
+**Versiones archivadas (P-04, P-23, HU-40).** `GET /almacen/layout/versiones` y
+`GET /almacen/layout/{id}` muestran las versiones al admin en solo lectura; no se editan ni se
+restauran.
 
 **Criterios de aceptación.** AC-43, AC-51, AC-54, AC-55, AC-68 (advertencias no bloqueantes),
 AC-69 (ancho mínimo configurable), AC-71 (desactualizado por niveles o hash).
@@ -414,13 +433,14 @@ UI).
 
 Fecha: **2026-12-14**. Decidido por: **el humano (director del proyecto)**. Las 18 preguntas
 abiertas del diseño inicial quedaron resueltas; P-09 y P-15 se aprobaron con cambios respecto a la
-propuesta del arquitecto. Ningún AC se reescribió aquí: los conflictos con acceptance-criteria.md
-los ajusta el analista-pm.
+propuesta del arquitecto. P-19 a P-25 son del **2026-12-15** y reemplazan a las anteriores donde
+chocan (P-02 por P-21; la ubicación de los parámetros de P-10, P-15 y P-16 por P-20). Ningún AC se
+reescribió aquí: los conflictos con acceptance-criteria.md los ajusta el analista-pm.
 
 | ID | Tema | Decisión final | Efecto |
 |---|---|---|---|
 | P-01 | Código HTTP de reglas de negocio | 400 para RN-01, RN-03 y AJUSTE inválido; 409 solo para conflictos de estado o unicidad. | Convenciones de este archivo, api.md, ADR-11; skills `crear-endpoint-fastapi` y `escribir-pruebas` corregidas (`test_salida_stock_insuficiente_devuelve_400`). |
-| P-02 | Polling vs. SSE | Solo SSE en `GET /api/v1/almacen/eventos`. Si se corta la conexión, el cliente se reconecta y pide el estado completo **una sola vez**; eso no es polling. | api.md (eventos), architecture.md (3.4, ADR-05), skill `escena-3d-almacen`. |
+| P-02 | Polling vs. SSE (**reemplazada por P-21**) | Solo SSE en `GET /api/v1/almacen/eventos`. Si se corta la conexión, el cliente se reconecta y pide el estado completo **una sola vez**; eso no es polling. | api.md (eventos), architecture.md (3.4, ADR-05), skill `escena-3d-almacen`. |
 | P-03 | Versiones del layout | "Como máximo una publicada y como máximo un borrador". Sin publicada, el 3D muestra un aviso, no un error. | RN-09; api.md: `GET /almacen/layout` responde 200 `{publicado: false, layout: null, mensaje}` (decisión del arquitecto para cumplir AC-42/AC-74); skill `escena-3d-almacen`. |
 | P-14 (detalle de API) | Ruta sin camino | Ver fila P-14. | `GET /almacen/ruta` responde 200 `{encontrada: false, motivo: "sin_camino", mensaje: "No se encontró una ruta por los pasillos"}` (AC-67), no 422. |
 | P-04 | Estado `archivado` | Tercer estado, solo lectura y visible solo para el admin. Restaurar una archivada queda fuera del alcance. | data-model.md (`modelos_3d.estado`); api.md (`/almacen/layout/versiones` solo admin, sin endpoint de restaurar). |
@@ -429,13 +449,20 @@ los ajusta el analista-pm.
 | P-07 | Permisos no explícitos | (a) Operario no ve reportes (403). (b) Consulta ve el historial en solo lectura. (c) Consulta no pide sugerencias (403). (d) El borrador solo lo ve el admin. | Matriz de permisos de api.md (fuente de `tests/test_permisos.py`). |
 | P-08 | Alcance del AJUSTE | Inverso siempre total; un solo ajuste por original; un AJUSTE no se ajusta. "Eran 8, no 10": AJUSTE total + movimiento nuevo con la cantidad correcta. Este flujo va en la ayuda de la UI. | RN-12; data-model.md (UNIQUE `movimiento_ref_id`); frontend: texto de ayuda en la pantalla de corrección. |
 | P-09 | Tipo de cantidad (**cambio**) | `NUMERIC(14,3)` desde el inicio en inventario, movimientos y sugerencias. Campo `productos.permite_decimales` (por defecto false); si es false, una cantidad con decimales da 422 `"Este producto solo admite cantidades enteras"`. | data-model.md, api.md (schemas con `Decimal`), RN-01/RN-05, MCP. |
-| P-10 | Factor de reposición | `factor >= 1`; si es menor, 422 `"El factor de reposición debe ser mayor o igual a 1"`. | RN-06; CHECK en `almacen`; api.md. |
+| P-10 | Factor de reposición | `factor >= 1`; si es menor, 422 `"El factor de reposición debe ser mayor o igual a 1"`. | RN-06; CHECK en `configuracion` (P-20); api.md. |
 | P-11 | Redondeo de colores | Se clasifica sobre el porcentaje redondeado a 1 decimal, el mismo que se muestra. | RN-11; `ocupacion_service.color_ocupacion`. |
 | P-12 | Cambios que invalidan RN-03 | Se rechaza con 409 informando qué nivel quedaría excedido. | RN-03; api.md (PATCH de niveles y productos). |
 | P-13 | Posiciones | El admin registra jerarquía, medidas y entrada del almacén; la IA propone x, z y rotación en el borrador; el admin las revisa o edita antes de publicar. | data-model.md (sin posiciones en `estantes`); flujo de layout en architecture.md. |
 | P-14 | Ruta más corta | Transitables: rectángulos de pasillo + franja libre desde la entrada; celdas bajo estantes bloqueadas; A* en grilla de 0,5 m. Sin camino: se resalta la ubicación sin ruta con el aviso `"No se encontró una ruta por los pasillos"`. | api.md (`/almacen/ruta`), architecture.md (ADR-08), skill `escena-3d-almacen`. |
-| P-15 | Validaciones extra del layout (**cambio**) | Advertencias no bloqueantes. El ancho mínimo de pasillo es configurable en `almacen.ancho_min_pasillo_m` (2,5 m por defecto; retail con pasillos de 1,2 m no recibe advertencias falsas). | RN-10; data-model.md; api.md (`PUT /almacen`); skill `escena-3d-almacen`. |
-| P-16 | Rotación | Clasificación ABC por salidas en una ventana de 30 días configurable en `almacen.dias_rotacion`; sin historial = clase C. A = 20 % superior de salidas, B = 30 % siguiente, C = resto. | data-model.md; herramienta MCP `rotacion_producto`; ranking de sugerencias. |
+| P-15 | Validaciones extra del layout (**cambio**) | Advertencias no bloqueantes. El ancho mínimo de pasillo es configurable en `configuracion.ancho_min_pasillo_m` (antes `almacen`, movido por P-20; 2,5 m por defecto; retail con pasillos de 1,2 m no recibe advertencias falsas). | RN-10; data-model.md; api.md (`PUT /configuracion`); skill `escena-3d-almacen`. |
+| P-16 | Rotación | Clasificación ABC por salidas en una ventana de 30 días configurable en `configuracion.ventana_rotacion_dias` (antes `almacen.dias_rotacion`, P-20); sin historial = clase C. A = 20 % superior de salidas, B = 30 % siguiente, C = resto. | data-model.md; herramienta MCP `rotacion_producto`; ranking de sugerencias. |
 | P-17 | Layout desactualizado | Desactualizado si cambia el conjunto de niveles activos o el `estructura_hash`. El hash incluye medidas del almacén y de la estructura (pasillos, estantes, niveles), no el inventario. | RN-10; data-model.md; `GET /almacen/layout/sincronizacion`. |
 | P-18 | Ejemplo de la skill | El ejemplo pasa a `test_ac_26_alerta_bajo_minimo`. | Skill `escribir-pruebas`. |
+| P-19 | Editar/borrar movimientos (2026-12-15, #16 HU-12) | PUT, PATCH y DELETE sobre `/movimientos/{id}` responden 405; se prueba en `tests/test_movimientos.py`. Confirma P-06. | RN-04; api.md. |
+| P-20 | Tabla `configuracion` (2026-12-15, #39 HU-38, #40 HU-39; **reemplaza** la ubicación de P-10, P-15 y P-16) | Tabla de una sola fila (`id = 1` con CHECK), editable solo por admin: `factor_reposicion` numeric(5,2) default 2, CHECK >= 1; `ancho_min_pasillo_m` numeric(4,2) default 2,5, CHECK > 0; `ventana_rotacion_dias` smallint default 30, CHECK 1..365. Salen de `almacen`; `dias_rotacion` se renombra `ventana_rotacion_dias`. `GET`/`PUT /configuracion` solo admin (403 resto; 422 en español por rango). Se elimina `/configuracion/reposicion`. Los servicios leen la fila directamente. Reponer = `stock_minimo × factor_reposicion − stock_actual`. | data-model.md (`configuracion`, `almacen`); api.md; RN-06, RN-08, RN-10; architecture.md (ADR-14); MCP `rotacion_producto`. |
+| P-21 | SSE con polling de respaldo (2026-12-15, #34 HU-30; **reemplaza** P-02) | El 3D se actualiza por SSE en `GET /api/v1/almacen/eventos`. Polling de `GET /almacen/estado` cada 3 s **solo** mientras SSE no está disponible o falla; se apaga al reconectar. | api.md (SSE), architecture.md (3.4, ADR-05), skill `escena-3d-almacen`. AC-48 y AC-63 los ajusta el analista-pm. |
+| P-22 | `estructura_hash` y aviso (2026-12-15, #38 HU-37; precisa P-17) | Cada layout guarda el hash de zonas, pasillos, estantes y niveles con sus medidas (el arquitecto mantiene también medidas y entrada del almacén porque son los límites de RN-10). Si no coincide con la estructura actual, el admin ve `"Layout desactualizado: genera uno nuevo"`. | RN-10; data-model.md; api.md (`/almacen/layout/sincronizacion` con `mensaje`). |
+| P-23 | Versiones archivadas (2026-12-15, #41 HU-40) | `GET /almacen/layout/versiones` y `GET /almacen/layout/{id}` (reemplaza `/versiones/{id}`) muestran las versiones en solo lectura, solo admin. Confirma P-04. | api.md; RN-09. |
+| P-24 | Consulta sin botones (2026-12-15, #37 HU-36, #12 HU-08) | Consulta ve el 3D y la disponibilidad sin botones de acción; el backend responde 403 si intenta una acción. Confirma RN-08. | api.md (matriz y nota de frontend); RN-08. |
+| P-25 | Ignorar sugerencia (2026-12-15, #26 HU-22) | La sugerencia se puede ignorar con `POST /ia/sugerencias/{id}/ignorar` (reemplaza `/descartar`; estado `descartada` pasa a `ignorada`). `ia_consultas.resultado_sugerencia` (`pendiente\|aceptada\|ignorada`, solo tipo sugerencia) registra el desenlace; aceptada = al confirmar el movimiento. Diseño del arquitecto. | data-model.md (`ia_consultas`, `sugerencias_ubicacion`); api.md; RN-07. |
 | C-01 | Confirmaciones del director (2026-12-14) | Confirmados: cortes ABC de P-16 (A 20 %, B 30 %, C resto); `productos.stock_minimo` como `NUMERIC(14,3)`; ADR-15 (`GET /almacen/layout` → 200 `{publicado: false}` y `GET /almacen/ruta` → 200 `{encontrada: false, motivo: "sin_camino"}`); elementos [DERIVADO] AC-37, AC-41, AC-54, AC-55 y HU-37. | data-model.md, api.md, architecture.md (ADR-15), acceptance-criteria.md, backlog.md. |
