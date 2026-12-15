@@ -99,6 +99,11 @@ JWT HS256 con claims `sub` (id), `rol`, `iat`, `exp` (8 h, `JWT_EXPIRA_MIN=480`)
 se recarga el usuario de la BD: si está inactivo -> 401; el rol efectivo es el de la BD. Sin refresh
 token en el MVP; el frontend redirige al login al recibir 401.
 
+**Primer administrador.** No hay endpoint público para crearlo: se crea por consola con
+`python -m app.crear_admin <username> <nombre> [--password X]` (sin `--password` la pide sin eco; 8..72 bytes; falla si el usuario ya existe). En Docker: `docker exec wms-ia-api-1 python -m app.crear_admin ...`.
+Las dependencias `get_current_user`, `require_roles` y la guardia `bloquear_escritura_consulta` (RN-08)
+viven en `backend/app/deps/auth.py`.
+
 ## Usuarios (`routers/usuarios.py`)
 
 `UsuarioOut {id, username, nombre, rol, activo, creado_en}` (nunca `password_hash`).
@@ -106,7 +111,7 @@ token en el MVP; el frontend redirige al login al recibir 401.
 | Método | Ruta | Roles | Request | Respuesta | Errores |
 |---|---|---|---|---|---|
 | GET | `/usuarios` | A | `?rol=&activo=&pagina=&tamano=` | `200 Pagina[UsuarioOut]` | 403 |
-| POST | `/usuarios` | A | `UsuarioCreate {username (3-50, [a-z0-9._-]), nombre, password (min 8), rol}` | `201 UsuarioOut` | 409 username duplicado (AC-06); 422 |
+| POST | `/usuarios` | A | `UsuarioCreate {username (3-50, [a-z0-9._-]), nombre, password (8..72 bytes, límite de bcrypt), rol}` | `201 UsuarioOut` | 409 username duplicado (AC-06); 422 |
 | GET | `/usuarios/{id}` | A | | `200 UsuarioOut` | 404 |
 | PATCH | `/usuarios/{id}` | A | `UsuarioUpdate {nombre?, rol?, activo?, password?}` | `200 UsuarioOut` | 404; 409 `"No puede desactivar ni quitar el rol al último administrador activo"`; 422 |
 

@@ -1,7 +1,11 @@
+import logging
 from functools import lru_cache
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+JWT_SECRET_POR_DEFECTO = "cambia-esto-por-un-valor-largo-aleatorio"
+logger = logging.getLogger(__name__)
 
 
 class Settings(BaseSettings):
@@ -15,6 +19,7 @@ class Settings(BaseSettings):
         env_file=("../.env", ".env"), env_file_encoding="utf-8", extra="ignore"
     )
 
+    entorno: str = "desarrollo"
     database_url: str = "postgresql+psycopg://wms:wms@localhost:5432/wms"
     mcp_database_url: str = ""
     jwt_secret: str = "cambia-esto-por-un-valor-largo-aleatorio"
@@ -35,6 +40,24 @@ class Settings(BaseSettings):
         if valor not in {"openrouter", "ollama", "mock"}:
             raise ValueError("LLM_PROVIDER debe ser openrouter, ollama o mock")
         return valor
+
+    @field_validator("entorno")
+    @classmethod
+    def _entorno_valido(cls, valor: str) -> str:
+        if valor not in {"desarrollo", "pruebas", "produccion"}:
+            raise ValueError("ENTORNO debe ser desarrollo, pruebas o produccion")
+        return valor
+
+    @model_validator(mode="after")
+    def _secreto_jwt_seguro(self) -> "Settings":
+        debil = self.jwt_secret == JWT_SECRET_POR_DEFECTO or len(self.jwt_secret.encode()) < 32
+        if debil and self.entorno == "produccion":
+            raise ValueError(
+                "JWT_SECRET debe ser un valor propio de al menos 32 bytes en producción"
+            )
+        if debil:
+            logger.warning("JWT_SECRET es débil o el valor por defecto: úsalo solo en desarrollo")
+        return self
 
     @field_validator("cors_origins")
     @classmethod
