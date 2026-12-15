@@ -18,6 +18,6 @@ describe('App', () => {
     iniciarSesion(usuario('operario'))
     mockFetch()
     renderApp('/nada')
-    expect(await screen.findByText('WMS IA')).toBeInTheDocument()
+    expect(await screen.findByText('La página no existe.')).toBeInTheDocument()
   })
 })
