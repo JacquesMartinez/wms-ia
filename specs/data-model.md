@@ -504,13 +504,41 @@ Los índices parciales funcionan en PostgreSQL y SQLite (SQLAlchemy:
 
 ## Datos semilla (`python -m app.seed`)
 
-- Fila `almacen` (40 × 25 × 8 m, entrada en (0, 12)). La fila `configuracion` (factor 2,
-  ancho mínimo 2,5 m, ventana 30 días) la crea la migración.
-- Un usuario por rol: `admin`, `supervisor`, `operario`, `consulta` (contraseñas solo en
-  `.env.example` como marcador; los valores reales se fijan por variable de entorno).
-- Estructura de ejemplo (2 zonas, 4 pasillos, ~16 estantes, 4 niveles por estante), ~50 productos
-  y movimientos de ejemplo creados **a través de `movimiento_service`** (para que `inventario` y
-  `movimientos` sean coherentes).
-- Un layout publicado generado con el generador determinista.
-- Opción `--volumen` para datos de rendimiento: 5000 productos, 50 000 movimientos y ~2000 niveles
-  (AC-29, AC-33, AC-43, AC-49).
+Implementado en `backend/app/seed.py` (+ `seed_catalogo.py`, `seed_plan.py`). Idempotente: cada fila
+se busca por su clave natural (username, código, SKU) y solo se crea si falta; nunca modifica ni
+borra lo existente. Un usuario demo que ya exista (p. ej. un `admin` creado a mano) se respeta
+(clave incluida) y la salida lo avisa.
+
+- Fila `almacen` (40 × 25 × 8 m, entrada en (0, 12)) y `configuracion`: las crea la migración; el
+  seed solo las crea si faltan.
+- **Usuarios demo** (contraseñas públicas de demostración, no son secretos; en producción
+  cámbielas o no corra el seed):
+
+  | username | rol | contraseña |
+  |---|---|---|
+  | `admin` | admin | `Admin-demo-2026` |
+  | `supervisor` | supervisor | `Supervisor-demo-2026` |
+  | `operario` | operario | `Operario-demo-2026` |
+  | `consulta` | consulta | `Consulta-demo-2026` |
+
+- **Estructura**: 3 zonas (A autopartes, B lubricantes/neumáticos/accesorios, C retail y
+  herramientas), 2 pasillos por zona (`P1`, `P2`, 3 m), 3 estantes por pasillo (`E1..E3`, 3,5 × 1,0
+  × 3,0 m) y 3 niveles por estante (alto 1 m): 3 / 6 / 18 / 54. Capacidad por nivel: A 1200 kg,
+  B 900 kg, C 600 kg, todas 3 m³. Las coordenadas no se guardan (no hay columnas): el seed las
+  fija en `geometria_demo()` para el layout futuro (zona = franja de 12,5 m desde x = 2; pasillos
+  en z = 5 y z = 15; estantes separados 0,5 m): todo dentro de los límites y sin solapes (RN-10).
+- **60 productos** (SKU `AUT-`, `LUB-`, `NEU-`, `ACC-`, `HER-`, `RET-`) con unidad, dimensiones,
+  peso y stock mínimo; 4 con `permite_decimales` (a granel por litro, kg o metro).
+- **~520 movimientos** de los últimos 30 días (ENTRADA, SALIDA y TRASLADO), creados con
+  `movimiento_service.crear(..., fecha=...)`, es decir con RN-01, RN-03 y RN-05. El parámetro
+  `fecha` es de uso interno del seed: los esquemas de la API siguen rechazando `fecha` (RN-05) y los
+  routers nunca la pasan. Las entradas/salidas las firma `operario`, los traslados `supervisor`.
+  Los movimientos se generan una sola vez (marca: motivo que empieza por `Seed demo`).
+- Reparto de ocupación (RN-11): 36 niveles verdes, 12 amarillos y 6 rojos; 8 productos quedan
+  bajo su stock mínimo (RN-06). Los niveles rojos no se mueven tras la carga inicial.
+- **Layout publicado**: pendiente. La tabla de layouts llega en el PR 13; el seed lleva un
+  `TODO` y no la crea. Ahí se publicará el layout generado desde `geometria_demo()`.
+- `--volumen [ESCALA]` añade, además del demo, datos de rendimiento: 5000 productos `VOL-xxxxx`,
+  50 000 movimientos (`Seed volumen`) y ~1980 niveles en las zonas `V1..V3` (capacidad 2000 kg y
+  6 m³), AC-29, AC-33, AC-44, AC-48 y AC-49. `ESCALA` multiplica esas cifras (por defecto 1; las
+  pruebas usan 0,01). No dibuja un almacén físico coherente (solo para medir tiempos).
