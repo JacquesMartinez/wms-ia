@@ -261,3 +261,34 @@ def test_bajo_minimo_rn_06_y_filtro(client, headers, crear_nivel, poner_stock, d
     assert [p["sku"] for p in bajos["items"]] == ["BAJO"]
     ok = client.get(P, params={"bajo_minimo": "false"}, headers=headers("admin")).json()
     assert [p["sku"] for p in ok["items"]] == ["OK"]
+
+
+def test_ac_60_reducir_peso_en_nivel_ya_sobrecargado_devuelve_200(
+    client, headers, crear_nivel, poner_stock, db: Session
+):
+    nivel = crear_nivel(capacidad_kg=100, capacidad_m3=10)
+    producto = poner_stock(nivel, 8, peso_kg=10, sku="SOBRE")  # 80 kg
+    nivel.capacidad_kg = Decimal(50)  # el nivel quedó sobrecargado por fuera del flujo
+    db.commit()
+    r = client.patch(f"{P}/{producto.id}", json={"peso_kg": 9}, headers=headers("admin"))
+    assert r.status_code == 200 and r.json()["peso_kg"] == 9
+    r = client.patch(f"{P}/{producto.id}", json={"peso_kg": 9.5}, headers=headers("admin"))
+    assert r.status_code == 409  # aumentar sigue validándose
+
+
+def test_ac_57_stock_minimo_con_ceros_decimales_cuenta_como_entero(client, headers):
+    creado = _crear(client, headers("admin"), sku="ENT", stock_minimo="2.000")
+    assert creado["stock_minimo"] == 2
+    r = client.patch(f"{P}/{creado['id']}", json={"stock_minimo": 10.0}, headers=headers("admin"))
+    assert r.status_code == 200 and r.json()["stock_minimo"] == 10
+    r = client.post(
+        P, json={**NUEVO, "sku": "FR", "stock_minimo": "1.500"}, headers=headers("admin")
+    )
+    assert r.status_code == 422
+
+
+def test_sku_se_recorta_antes_de_validar_longitud(client, headers):
+    creado = _crear(client, headers("admin"), sku="  ab-1  ")
+    assert creado["sku"] == "AB-1"
+    r = client.post(P, json={**NUEVO, "sku": " " * 5}, headers=headers("admin"))
+    assert r.status_code == 422 and r.json()["errores"][0]["campo"] == "sku"

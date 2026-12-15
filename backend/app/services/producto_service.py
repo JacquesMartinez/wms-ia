@@ -171,11 +171,13 @@ def verificar_capacidad_niveles(
     for fila in filas:
         nivel = niveles[fila.nivel_id]
         kg, m3 = cargas[fila.nivel_id]
-        kg += fila.cantidad * (nuevo["peso_kg"] - producto.peso_kg)
-        m3 += fila.cantidad * (vol_nuevo - producto.volumen_m3)
-        if kg > nivel.capacidad_kg:
+        d_kg = fila.cantidad * (nuevo["peso_kg"] - producto.peso_kg)
+        d_m3 = fila.cantidad * (vol_nuevo - producto.volumen_m3)
+        kg, m3 = kg + d_kg, m3 + d_m3
+        # Solo cuenta si la carga aumenta: reducir peso o medidas siempre se permite.
+        if d_kg > 0 and kg > nivel.capacidad_kg:
             detalles.append(f"{rutas[nivel.id]} ({_fmt(kg)} kg de {_fmt(nivel.capacidad_kg)} kg)")
-        elif m3 > nivel.capacidad_m3:
+        elif d_m3 > 0 and m3 > nivel.capacidad_m3:
             detalles.append(f"{rutas[nivel.id]} ({_fmt(m3)} m³ de {_fmt(nivel.capacidad_m3)} m³)")
         else:
             continue
