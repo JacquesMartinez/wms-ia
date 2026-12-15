@@ -262,7 +262,7 @@ Feature: Movimientos
 ```gherkin
   Scenario: Supervisor corrige
     Dado un movimiento erróneo
-    Cuando un "supervisor" o "admin" crea un AJUSTE que lo referencia con un motivo
+    Cuando un "supervisor" o "admin" llama a POST /api/v1/movimientos/{id}/corregir con un motivo (P-26)
     Entonces se inserta un movimiento inverso total con referencia al original (P-08)
     Y el stock se corrige sin violar RN-01 ni RN-03
     Y el original no cambia
@@ -279,9 +279,11 @@ Feature: Movimientos
   Scenario: Operario intenta ajustar
     Cuando un "operario" o "consulta" crea un AJUSTE
     Entonces recibe HTTP 403
-  Scenario: AJUSTE sin motivo o sin referencia
-    Cuando un supervisor crea un AJUSTE sin motivo o sin movimiento original
+  Scenario: AJUSTE sin motivo o sobre un movimiento inexistente (P-26)
+    Cuando un supervisor llama a POST /api/v1/movimientos/{id}/corregir sin motivo
     Entonces recibe HTTP 422
+    Cuando el {id} no existe
+    Entonces recibe HTTP 404
 ```
 
 ### AC-22 Historial filtrable (O2) (P-07)
@@ -779,7 +781,7 @@ Feature: Tipo de cantidad
 ```gherkin
   Scenario: El AJUSTE es siempre el inverso total
     Dado un movimiento original de 10 unidades
-    Cuando un supervisor crea un AJUSTE que lo referencia
+    Cuando un supervisor llama a POST /api/v1/movimientos/{id}/corregir (P-26)
     Entonces se inserta el inverso de las 10 unidades completas
     Y la API no acepta una cantidad parcial para el AJUSTE
   Scenario: Un solo AJUSTE por movimiento original

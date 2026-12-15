@@ -413,7 +413,7 @@ de movimientos: el operario registra y se aplica de inmediato; el supervisor cor
 **Justificación.** Corregir errores de captura sin perder historia.
 
 **Dónde se valida.**
-- Schema `AjusteCreate`: `movimiento_ref_id` obligatorio y `motivo` obligatorio
+- Ruta `POST /movimientos/{id}/corregir`: el original es el `{id}` de la ruta. Schema `AjusteCreate`: solo `motivo` obligatorio
   (`min_length=3`, sin solo espacios) -> 422 (AC-21).
 - `require_roles("admin", "supervisor")` -> 403 para operario y consulta (AC-21).
 - `movimiento_service.ajustar()`: original inexistente -> 404; original de tipo AJUSTE -> 400;
@@ -425,7 +425,7 @@ de movimientos: el operario registra y se aplica de inmediato; el supervisor cor
 
 **Error.**
 - `403` - `"No tiene permisos para realizar esta acción"`.
-- `422` - `"El ajuste requiere el movimiento original y un motivo"`.
+- `422` - motivo ausente o menor de 3 caracteres.
 - `404` - `"Movimiento {id} no encontrado"`.
 - `400` - `"No se puede ajustar un movimiento de tipo AJUSTE"`; mensajes de RN-01 / RN-03.
 - `409` - `"El movimiento {id} ya fue corregido por el ajuste {ajuste_id}"`.
@@ -471,4 +471,5 @@ reescribió aquí: los conflictos con acceptance-criteria.md los ajusta el anali
 | P-23 | Versiones archivadas (2026-12-15, #41 HU-40) | `GET /almacen/layout/versiones` y `GET /almacen/layout/{id}` (reemplaza `/versiones/{id}`) muestran las versiones en solo lectura, solo admin. Confirma P-04. | api.md; RN-09. |
 | P-24 | Consulta sin botones (2026-12-15, #37 HU-36, #12 HU-08) | Consulta ve el 3D y la disponibilidad sin botones de acción; el backend responde 403 si intenta una acción. Confirma RN-08. | api.md (matriz y nota de frontend); RN-08. |
 | P-25 | Ignorar sugerencia (2026-12-15, #26 HU-22) | La sugerencia se puede ignorar con `POST /ia/sugerencias/{id}/ignorar` (reemplaza `/descartar`; estado `descartada` pasa a `ignorada`). `ia_consultas.resultado_sugerencia` (`pendiente\|aceptada\|ignorada`, solo tipo sugerencia) registra el desenlace; aceptada = al confirmar el movimiento. Diseño del arquitecto. | data-model.md (`ia_consultas`, `sugerencias_ubicacion`); api.md; RN-07. |
+| P-26 | Ruta de corrección (2026-12-15, #17 HU-13) | La define el director: `POST /movimientos/{id}/corregir` (A S) crea el AJUSTE con `movimiento_ref_id = {id}` y `motivo`; reemplaza a `POST /movimientos/ajustes`. Un `{id}` inexistente da 404 (ya no hay 422 por "sin referencia"). | RN-12; api.md; AC-20, AC-21, AC-61, AC-62. |
 | C-01 | Confirmaciones del director (2026-12-14) | Confirmados: cortes ABC de P-16 (A 20 %, B 30 %, C resto); `productos.stock_minimo` como `NUMERIC(14,3)`; ADR-15 (`GET /almacen/layout` → 200 `{publicado: false}` y `GET /almacen/ruta` → 200 `{encontrada: false, motivo: "sin_camino"}`); elementos [DERIVADO] AC-37, AC-41, AC-54, AC-55 y HU-37. | data-model.md, api.md, architecture.md (ADR-15), acceptance-criteria.md, backlog.md. |
