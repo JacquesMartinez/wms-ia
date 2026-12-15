@@ -8,7 +8,7 @@ diagrama original en `docs/diagrams/arquitectura-original.mmd` (no se borra nunc
 
 | Componente | Tecnología | Responsabilidad |
 |---|---|---|
-| **wms-web** | React 18 + Vite + TypeScript + Tailwind, React Router, TanStack Query, Recharts, three.js / @react-three/fiber / drei; servido por **nginx** | UI por rol, dashboard, reportes, chat, vista 3D. nginx sirve el build estático y hace **proxy de `/api/`** hacia wms-api (mismo origen, sin CORS). |
+| **wms-web** | React 19 + Vite + TypeScript + Tailwind, React Router, TanStack Query, Recharts, three.js / @react-three/fiber / drei; servido por **nginx** | UI por rol, dashboard, reportes, chat, vista 3D. nginx sirve el build estático y hace **proxy de `/api/`** hacia wms-api (mismo origen, sin CORS). |
 | **wms-api** | Python 3.12, FastAPI, SQLAlchemy 2, Alembic, Pydantic v2, pyjwt, passlib[bcrypt], openpyxl, reportlab | API REST `/api/v1`, reglas de negocio, auth/roles, reportes, SSE, orquestación de IA. Un solo proceso uvicorn (1 worker). |
 | **Servidor MCP** | SDK `mcp` (FastMCP), paquete `backend/mcp_server` | Herramientas de **solo lectura** sobre la BD. Corre **dentro del proceso** de wms-api con transporte en memoria (ADR-03); también se puede lanzar por stdio (`python -m mcp_server`) para depurar con MCP Inspector. |
 | **Cliente LLM** | SDK `openai` apuntando a OpenRouter (`LLM_BASE_URL`, `LLM_MODEL`) | Único punto de acceso al LLM: `app/services/llm/cliente.py`. Con `LLM_PROVIDER=mock` usa un LLM simulado determinista (pruebas y CI, sin red). |

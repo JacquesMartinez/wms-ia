@@ -8,7 +8,7 @@ flowchart LR
         subgraph EP["Easypanel - proyecto wms"]
             subgraph WEB["wms-web (dominio público HTTPS)"]
                 NGINX["nginx<br/>estáticos + proxy /api/"]
-                SPA["React 18 + Vite + TS<br/>Tailwind, TanStack Query, Recharts<br/>almacen3d: three.js / R3F / drei"]
+                SPA["React 19 + Vite + TS<br/>Tailwind, TanStack Query, Recharts<br/>almacen3d: three.js / R3F / drei"]
                 NGINX --- SPA
             end
 
