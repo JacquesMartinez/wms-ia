@@ -20,7 +20,7 @@ from app.core.db import Base
 
 
 class Producto(Base):
-    """Solo el modelo (lo necesita `inventario`); sus endpoints llegan en el PR de productos."""
+    """Producto del catalogo (CRUD en `producto_service`)."""
 
     __tablename__ = "productos"
     __table_args__ = (
@@ -31,6 +31,19 @@ class Producto(Base):
         CheckConstraint("stock_minimo >= 0", name="ck_productos_stock_minimo"),
         Index("ux_productos_sku", "sku", unique=True),
         Index("ix_productos_categoria", "categoria"),
+        # AC-29: ILIKE '%texto%' en PostgreSQL (pg_trgm); en SQLite queda un indice comun.
+        Index(
+            "ix_productos_nombre_trgm",
+            "nombre",
+            postgresql_using="gin",
+            postgresql_ops={"nombre": "gin_trgm_ops"},
+        ),
+        Index(
+            "ix_productos_sku_trgm",
+            "sku",
+            postgresql_using="gin",
+            postgresql_ops={"sku": "gin_trgm_ops"},
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

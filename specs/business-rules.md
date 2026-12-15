@@ -101,6 +101,10 @@ y puede ocultar errores de captura.
 
 ## RN-03 No se supera la capacidad (kg y m³) de un nivel
 
+> Bloqueo: producto -> inventario -> niveles, por id ascendente (ver `architecture.md`, "Orden de
+> bloqueo global"). Al cambiar peso o medidas de un producto (P-12) solo se rechaza si la carga del
+> nivel aumenta; reducirlos se permite siempre.
+
 **Enunciado.** Tras cualquier movimiento que agregue mercancía a un nivel (ENTRADA, destino de
 TRASLADO, AJUSTE que suma, confirmación de sugerencia), la carga del nivel no puede superar su
 `capacidad_kg` **ni** su `capacidad_m3`. Llegar exactamente al 100 % está permitido.

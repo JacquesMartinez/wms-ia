@@ -75,6 +75,16 @@ sequenceDiagram
 Concurrencia: toda escritura de inventario va en una transacción con `SELECT ... FOR UPDATE` de
 las filas de `inventario` y de los `niveles` destino (RN-03), bloqueando en orden ascendente de id.
 
+**Orden de bloqueo global (evita interbloqueos y cálculos de capacidad con datos viejos).** Toda
+transacción que escriba inventario o cambie lo que determina la carga de un nivel bloquea siempre en
+este orden: 1) fila del **producto**, 2) filas de **inventario**, 3) filas de **niveles**; dentro de
+cada tipo, por `id` ascendente. `producto_service.actualizar` (peso, medidas, AC-60) toma el producto
+con `FOR UPDATE`. `movimiento_service` (PR de movimientos) debe seguir el mismo orden y tomar la fila
+del producto (`FOR SHARE` basta; `FOR UPDATE` también vale) para que una ENTRADA no calcule la
+capacidad con un peso o volumen anteriores a un cambio concurrente. En un traslado con varios
+niveles o productos se ordenan por id antes de bloquear. `ubicacion_service` (capacidades) bloquea
+solo el nivel.
+
 ## 3. Flujos de IA
 
 Principio: **el LLM nunca genera ni ejecuta SQL**. Solo elige herramientas MCP de lectura con
