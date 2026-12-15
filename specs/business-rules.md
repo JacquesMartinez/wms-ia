@@ -123,7 +123,9 @@ y las sugerencias de ubicación.
 - `app/services/capacidad_service.py`, `verificar_capacidad(db, nivel_id, producto, cantidad)`,
   llamada por `movimiento_service` dentro de la misma transacción, con el nivel destino bloqueado
   (`SELECT ... FOR UPDATE` sobre `niveles`) para que dos entradas simultáneas no superen juntas la
-  capacidad.
+  capacidad. Antes se bloquea la fila del producto (`FOR UPDATE` si el movimiento cambia el stock
+  total: ENTRADA, SALIDA, AJUSTE; `FOR SHARE` en TRASLADO), con el orden global producto ->
+  inventario -> niveles.
 - `sugerencia_service` solo propone niveles con capacidad libre suficiente para la cantidad pedida
   (AC-35) y la confirmación vuelve a validar (la ocupación pudo cambiar entre sugerir y confirmar).
 - Schema de nivel: `capacidad_kg > 0` y `capacidad_m3 > 0` (AC-10, 422).

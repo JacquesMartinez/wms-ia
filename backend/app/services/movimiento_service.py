@@ -1,7 +1,9 @@
 """Movimientos de inventario (RN-01..RN-05, RN-12).
 
 Toda escritura va en UNA transacción y bloquea siempre en el mismo orden global
-(architecture.md): 1) fila del producto (FOR SHARE), 2) filas de inventario y 3) filas de niveles,
+(architecture.md): 1) fila del producto (FOR UPDATE si cambia el stock total: ENTRADA, SALIDA y
+AJUSTE; FOR SHARE en TRASLADO, que lo deja igual; así dos movimientos del mismo producto se
+serializan y el cruce del umbral RN-06 se detecta una sola vez), 2) filas de inventario y 3) filas de niveles,
 cada grupo por id ascendente. `aplicar` no confirma: lo hacen `registrar` y `ajustar` (y, más
 adelante, la confirmación de sugerencias, que reutiliza `aplicar` en su propia transacción).
 """
@@ -55,11 +57,11 @@ def _transaccion(db: Session) -> Iterator[None]:
 # --- Bloqueos y validaciones ---
 
 
-def _bloquear_producto(db: Session, producto_id: int) -> Producto:
+def _bloquear_producto(db: Session, producto_id: int, *, cambia_total: bool) -> Producto:
     producto = db.scalar(
         select(Producto)
         .where(Producto.id == producto_id)
-        .with_for_update(read=True)
+        .with_for_update(read=not cambia_total)
         .execution_options(**ACTUALIZAR)
     )
     if producto is None:
@@ -185,6 +187,7 @@ def aplicar(
     `fecha` es de uso interno exclusivo del seed (datos demo con historia); la API nunca la pasa
     y los esquemas rechazan `fecha` del cliente (RN-05): por defecto es "ahora" en UTC.
     """
+    antes = en_alerta(db, producto)
     _mover_saldos(db, producto, cantidad, origen_id, destino_id, estricto=estricto)
     movimiento = Movimiento(
         tipo=tipo,
@@ -200,12 +203,30 @@ def aplicar(
     )
     db.add(movimiento)
     db.flush()
+    despues = en_alerta(db, producto)
+    # No persistido: solo para que `_publicar` avise si el producto cruzó el umbral (RN-06).
+    movimiento.cruzo_umbral = despues if despues != antes else None  # type: ignore[attr-defined]
     return movimiento
+
+
+def en_alerta(db: Session, producto: Producto) -> bool:
+    """RN-06: producto activo con Σ inventario < stock_minimo (el producto debe estar bloqueado)."""
+    total = db.scalar(
+        select(func.coalesce(func.sum(Inventario.cantidad), 0)).where(
+            Inventario.producto_id == producto.id
+        )
+    )
+    return producto.activo and Decimal(total or 0) < producto.stock_minimo
 
 
 def _publicar(movimiento: Movimiento) -> None:
     niveles = sorted({n for n in (movimiento.origen_nivel_id, movimiento.destino_nivel_id) if n})
     eventos.publicar("inventario", {"niveles": niveles, "movimiento_id": movimiento.id})
+    cruzo = getattr(movimiento, "cruzo_umbral", None)
+    if cruzo is not None:  # el estado bajo mínimo cambió, en cualquiera de los dos sentidos
+        eventos.publicar(
+            "alerta_stock", {"producto_id": movimiento.producto_id, "bajo_minimo": cruzo}
+        )
 
 
 def crear(
@@ -216,7 +237,7 @@ def crear(
     `fecha` solo la usa el seed; los routers llaman a `registrar`, que siempre usa "ahora".
     """
     with _transaccion(db):
-        producto = _bloquear_producto(db, datos.producto_id)
+        producto = _bloquear_producto(db, datos.producto_id, cambia_total=datos.tipo != "TRASLADO")
         if not producto.activo:
             raise HTTPException(
                 status_code=404, detail=f"Producto {datos.producto_id} no encontrado"
@@ -277,7 +298,9 @@ def ajustar(
         raise HTTPException(status_code=404, detail=f"Movimiento {movimiento_id} no encontrado")
     with _transaccion(db):
         # Orden global: primero el producto (id conocido: el original es inmutable).
-        producto = _bloquear_producto(db, existente.producto_id)
+        producto = _bloquear_producto(
+            db, existente.producto_id, cambia_total=existente.tipo != "TRASLADO"
+        )
         original = _original_ajustable(db, movimiento_id)
         origen_id, destino_id = _inverso(original)
         if destino_id is not None and not producto.activo:
@@ -352,6 +375,12 @@ def obtener(db: Session, movimiento_id: int) -> MovimientoOut:
     if fila is None:
         raise HTTPException(status_code=404, detail=f"Movimiento {movimiento_id} no encontrado")
     return _armar(db, [fila])[0]
+
+
+def recientes(db: Session, limite: int) -> list[MovimientoOut]:
+    """Los últimos movimientos globales (dashboard, AC-25)."""
+    filas = db.execute(_CONSULTA.order_by(*_ORDEN).limit(limite)).all()
+    return _armar(db, list(filas))
 
 
 def ultimos_de_nivel(db: Session, nivel_id: int, limite: int) -> list[MovimientoOut]:

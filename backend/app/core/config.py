@@ -1,5 +1,6 @@
 import logging
 from functools import lru_cache
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -33,12 +34,24 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     chat_limite_por_minuto: int = 20
     log_level: str = "INFO"
+    zona_horaria: str = "America/Panama"
 
     @field_validator("llm_provider")
     @classmethod
     def _proveedor_valido(cls, valor: str) -> str:
         if valor not in {"openrouter", "ollama", "mock"}:
             raise ValueError("LLM_PROVIDER debe ser openrouter, ollama o mock")
+        return valor
+
+    @field_validator("zona_horaria")
+    @classmethod
+    def _zona_valida(cls, valor: str) -> str:
+        try:
+            ZoneInfo(valor)
+        except (ZoneInfoNotFoundError, ValueError) as error:
+            raise ValueError(
+                "ZONA_HORARIA debe ser una zona IANA, p. ej. America/Panama"
+            ) from error
         return valor
 
     @field_validator("entorno")

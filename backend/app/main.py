@@ -8,6 +8,7 @@ from app.routers import (
     almacen,
     auth,
     configuracion,
+    dashboard,
     health,
     movimientos,
     productos,
@@ -28,6 +29,7 @@ api_v1.include_router(configuracion.router)
 api_v1.include_router(productos.router)
 api_v1.include_router(stock.router)
 api_v1.include_router(movimientos.router)
+api_v1.include_router(dashboard.router)
 
 
 def create_app() -> FastAPI:

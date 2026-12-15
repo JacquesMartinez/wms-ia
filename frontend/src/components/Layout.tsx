@@ -10,7 +10,7 @@ export function Layout() {
         <h1 className="text-lg font-semibold">WMS IA</h1>
         <nav className="flex flex-1 gap-2" aria-label="Principal">
           <Link to="/" className="rounded-lg px-4 py-3 hover:bg-slate-100">
-            Inicio
+            Dashboard
           </Link>
           {puede(usuario?.rol, 'usuarios') && (
             <Link to="/usuarios" className="rounded-lg px-4 py-3 hover:bg-slate-100">

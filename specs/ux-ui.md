@@ -1,4 +1,4 @@
-# UX/UI – pantallas Login y Usuarios
+# UX/UI – pantallas Login, Dashboard y Usuarios
 
 Principios: operario de pie o con tablet, botones grandes (alto mínimo ~48 px), pocos clics,
 estados de carga, vacío y error en cada vista, mensajes del backend en español.
@@ -10,10 +10,18 @@ estados de carga, vacío y error en cada vista, mensajes del backend en español
 
 ## Rutas y menú
 - Sin sesión toda ruta redirige a `/login`. Rutas por rol según `src/auth/permissions.ts`; sin permiso se muestra "Acceso denegado" dentro del Layout.
-- Cabecera: nombre y rol del usuario, botón "Cerrar sesión". Enlace "Usuarios" solo para admin.
+- Cabecera: nombre y rol del usuario, botón "Cerrar sesión". Enlaces "Dashboard" (todos) y "Usuarios" (solo admin).
 
 ## Usuarios (solo admin)
 - Tabla (usuario, nombre, rol, activo, creado), filtros por rol y estado, paginación de 10 con Anterior/Siguiente.
 - "Nuevo usuario" (usuario, nombre, contraseña 8..72, rol) y "Editar" (nombre y rol) usan el mismo formulario en línea; errores 409/422 se muestran dentro del formulario.
 - Los 422 de validación se muestran como "Campo: motivo". Al abrir la app y tras editar al propio usuario se revalida con `GET /auth/me` (rol degradado o 401 cierran el acceso).
 - Activar/desactivar pide confirmación; un 409 (p. ej. último administrador activo) se muestra sobre la tabla.
+
+## Dashboard (todos los roles, ruta `/`, HU-15..HU-17, AC-24..AC-28)
+- Es la página de inicio tras el login. Solo lectura: sin botones de acción, igual para admin, supervisor, operario y consulta.
+- Tarjetas: ocupación general (borde/fondo según el `color` RN-11 que calcula el backend: verde < 70 %, amarillo 70–90 %, rojo > 90 %; % con 1 decimal), productos bajo mínimo (rojo si > 0) y movimientos de hoy.
+- Barras (Recharts) de ocupación por zona coloreadas por RN-11; tooltip con % y kg/m³ (carga / capacidad). Debajo, lista textual equivalente (accesible y útil en tablet sin hover).
+- Tabla roja de alertas (SKU, producto, stock total, mínimo, faltante) y tabla de los 10 últimos movimientos (fecha local, tipo, producto, cantidad, origen/destino como "Zona › Pasillo › Estante › Nivel", usuario).
+- Estados: cargando (`role=status`), error con mensaje del backend y "Reintentar", y vacío por sección.
+- Actualización: la query `['dashboard']` se refresca al montar y al volver el foco a la pestaña; sin polling (el polling de 3 s es solo respaldo del 3D, AC-81). Quien registre un movimiento desde la app debe invalidar `CLAVE_DASHBOARD`. La actualización en vivo llegará con SSE (PR 14, `alerta_stock` y eventos de movimiento).

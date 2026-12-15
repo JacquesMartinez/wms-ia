@@ -10,6 +10,7 @@ from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core import eventos
 from app.core.cantidades import MSG_SOLO_ENTERAS, es_entera
 from app.core.errores import ErrorNegocio
 from app.models.inventario import Inventario
@@ -17,7 +18,7 @@ from app.models.nivel import Nivel
 from app.models.producto import Producto
 from app.schemas.comun import Pagina
 from app.schemas.productos import ProductoCreate, ProductoOut, ProductoUpdate
-from app.services import ocupacion_service
+from app.services import movimiento_service, ocupacion_service
 from app.services.ubicacion_service import rutas_niveles
 
 CAMPOS_FISICOS = ("largo_m", "ancho_m", "alto_m", "peso_kg")
@@ -219,10 +220,14 @@ def actualizar(db: Session, producto_id: int, datos: ProductoUpdate) -> Producto
     fisicos = {c: cambios[c] for c in CAMPOS_FISICOS if c in cambios}
     if fisicos and filas:
         verificar_capacidad_niveles(db, producto, filas, fisicos)
+    antes = movimiento_service.en_alerta(db, producto)
     for campo, valor in cambios.items():
         setattr(producto, campo, valor)
     producto.actualizado_en = datetime.now(UTC)
+    despues = movimiento_service.en_alerta(db, producto)
     db.commit()
+    if despues != antes:  # p. ej. al subir o bajar stock_minimo (RN-06)
+        eventos.publicar("alerta_stock", {"producto_id": producto_id, "bajo_minimo": despues})
     return obtener(db, producto_id)
 
 

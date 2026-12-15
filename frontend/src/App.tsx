@@ -1,10 +1,13 @@
+import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { RutaProtegida } from './components/RutaProtegida'
-import { InicioPage } from './pages/InicioPage'
 import { LoginPage } from './pages/LoginPage'
 import { NoEncontradoPage } from './pages/NoEncontradoPage'
 import { UsuariosPage } from './pages/UsuariosPage'
+
+// Carga diferida: Recharts solo se descarga al abrir el Dashboard.
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })))
 
 export default function App() {
   return (
@@ -12,7 +15,11 @@ export default function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route element={<RutaProtegida />}>
         <Route element={<Layout />}>
-          <Route index element={<InicioPage />} />
+          <Route index element={(
+              <Suspense fallback={<p role="status" aria-busy="true" className="text-slate-500">Cargando dashboard...</p>}>
+                <DashboardPage />
+              </Suspense>
+            )} />
           <Route element={<RutaProtegida permiso="usuarios" />}>
             <Route path="usuarios" element={<UsuariosPage />} />
           </Route>

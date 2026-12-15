@@ -253,3 +253,26 @@ def test_el_trigger_impide_update_y_delete_directos_sobre_movimientos(
         db.rollback()
     with esc.fabrica() as db:
         assert db.scalar(select(Movimiento.cantidad)) == 10
+
+
+def test_dos_salidas_simultaneas_que_cruzan_el_minimo_publican_un_solo_evento(
+    esc: Escenario,
+) -> None:
+    """RN-06: mínimo 10, stock 6 + 6; dos salidas de 2 desde niveles distintos (12 -> 10 -> 8)."""
+    from app.core import eventos
+
+    p, n1, n2 = esc.producto("P"), esc.nivel(1), esc.nivel(2)
+    esc.stock(p, n1, 6)
+    esc.stock(p, n2, 6)
+    with esc.fabrica() as db:
+        db.get(Producto, p).stock_minimo = Decimal(10)  # type: ignore[union-attr]
+        db.commit()
+    avisos: list[dict] = []
+    sus = lambda evento, datos: avisos.append(datos) if evento == "alerta_stock" else None
+    eventos.suscribir(sus)
+    try:
+        res = esc.en_paralelo([_salida(p, n1, 2), _salida(p, n2, 2)])
+    finally:
+        eventos._suscriptores.remove(sus)
+    assert [s for s, _ in res] == [201, 201]
+    assert avisos == [{"producto_id": p, "bajo_minimo": True}]

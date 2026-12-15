@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { iniciarSesion, mockFetch, renderApp, usuario } from '../test/utils'
+import { DASH_VACIO, iniciarSesion, mockFetch, renderApp, usuario } from '../test/utils'
 
 afterEach(() => {
   localStorage.clear()
@@ -17,11 +17,11 @@ describe('Login y rutas protegidas', () => {
   it('login correcto guarda la sesión y redirige al inicio', async () => {
     const fetchMock = mockFetch(
       (url) => (url.endsWith('/auth/login') ? Response.json({ access_token: 'abc', token_type: 'bearer', expira_en: 3600, usuario: usuario('admin') }) : undefined),
-      (url) => (url.endsWith('/health') ? Response.json({ status: 'ok' }) : undefined),
+      (url) => (url.endsWith('/dashboard') ? Response.json(DASH_VACIO) : undefined),
     )
     renderApp('/login')
     llenarLogin()
-    expect(await screen.findByText(/Bienvenido/)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
     expect(localStorage.getItem('wms_token')).toBe('abc')
     expect(screen.getByText(/Administrador · Administrador/)).toBeInTheDocument()
     const llamada = fetchMock.mock.calls[0]
@@ -52,7 +52,7 @@ describe('Login y rutas protegidas', () => {
 
   it('cerrar sesión limpia el estado', async () => {
     iniciarSesion(usuario('operario'))
-    mockFetch(() => Response.json({ status: 'ok' }))
+    mockFetch(() => Response.json(DASH_VACIO))
     renderApp('/')
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Ingresar' })).toBeInTheDocument())
@@ -68,7 +68,7 @@ describe('Login y rutas protegidas', () => {
 
   it('el admin ve el enlace a Usuarios', () => {
     iniciarSesion(usuario('admin'))
-    mockFetch(() => Response.json({ status: 'ok' }))
+    mockFetch(() => Response.json(DASH_VACIO))
     renderApp('/')
     expect(screen.getByRole('link', { name: 'Usuarios' })).toBeInTheDocument()
   })
@@ -77,7 +77,7 @@ describe('Login y rutas protegidas', () => {
     iniciarSesion(usuario('admin'))
     mockFetch(
       (url) => (url.endsWith('/auth/me') ? Response.json(usuario('operario', { nombre: 'Nuevo Nombre' })) : undefined),
-      () => Response.json({ status: 'ok' }),
+      () => Response.json(DASH_VACIO),
     )
     renderApp('/')
     expect(await screen.findByText(/Nuevo Nombre · Operario/)).toBeInTheDocument()

@@ -80,7 +80,9 @@ transacción que escriba inventario o cambie lo que determina la carga de un niv
 este orden: 1) fila del **producto**, 2) filas de **inventario**, 3) filas de **niveles**; dentro de
 cada tipo, por `id` ascendente. `producto_service.actualizar` (peso, medidas, AC-60) toma el producto
 con `FOR UPDATE`. `movimiento_service` (PR de movimientos) debe seguir el mismo orden y tomar la fila
-del producto (`FOR SHARE` basta; `FOR UPDATE` también vale) para que una ENTRADA no calcule la
+del producto: `FOR UPDATE` en ENTRADA, SALIDA y AJUSTE (cambian el stock total; así dos movimientos
+del mismo producto se serializan y `alerta_stock` se publica exactamente una vez al cruzar el
+umbral, RN-06) y `FOR SHARE` en TRASLADO (el total no cambia), para que ninguno calcule la
 capacidad con un peso o volumen anteriores a un cambio concurrente. En un traslado con varios
 niveles o productos se ordenan por id antes de bloquear. `ubicacion_service` (capacidades) bloquea
 solo el nivel.
@@ -259,6 +261,7 @@ Variables de entorno (documentadas en `.env.example`, sin valores reales):
 `ENTORNO=desarrollo|pruebas|produccion` (en `produccion` la API no arranca con `JWT_SECRET` por defecto o < 32 bytes; en desarrollo solo avisa en el log), `DATABASE_URL` (rol `wms_app`), `MCP_DATABASE_URL` (rol `wms_lectura`), `JWT_SECRET`,
 `JWT_EXPIRA_MIN=480`, `LLM_PROVIDER=openrouter|ollama|mock`, `LLM_BASE_URL=https://openrouter.ai/api/v1`,
 `LLM_MODEL`, `LLM_API_KEY`, `LLM_TIMEOUT_S=30`, `CHAT_LIMITE_POR_MINUTO=20`, `LOG_LEVEL`.
+`ZONA_HORARIA=America/Panama` (zona IANA del almacén: fija dónde empieza el día de `movimientos_hoy`; las fechas siguen en UTC; requiere el paquete `tzdata`),
 `CORS_ORIGINS` (orígenes permitidos separados por coma, sin `*`; en producción el dominio del
 frontend, aunque con el proxy de nginx las llamadas son del mismo origen) y `OLLAMA_BASE_URL`
 (solo con `LLM_PROVIDER=ollama`, desarrollo local).
