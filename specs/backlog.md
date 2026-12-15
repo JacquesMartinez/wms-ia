@@ -110,10 +110,9 @@ Los AC de rendimiento (AC-29, AC-33, AC-44, AC-48, AC-49) se verifican con prueb
 14. HU-26 y HU-30 suben a Must; HU-27, HU-28 y HU-29 quedan Should.
 
 15. Decisiones P-01..P-18 aplicadas a los AC (2026-12-14): 400 vs 409 (P-01), solo SSE (P-02), una publicada y un borrador (P-03), estado archivado de solo lectura sin restaurar (P-04, HU-40, HU-41 Won't), chat para consulta (P-05), 405 en movimientos (P-06), permisos no explícitos (P-07), AJUSTE total y único (P-08), cantidades NUMERIC(14,3) con permite_decimales (P-09), factor >= 1 (P-10), redondeo de color (P-11), 409 al reducir capacidad o cambiar peso/medidas (P-12), IA propone posiciones (P-13), ruta A* (P-14), advertencias de layout y ancho mínimo configurable (P-15, HU-39), ABC por 30 días (P-16), desactualizado por conjunto de niveles o hash (P-17), prueba de ejemplo test_ac_26_alerta_bajo_minimo (P-18).
+16. Estados esperados del 3D (ADR-15 en architecture.md): GET /almacen/layout responde 200 {publicado: false, layout: null, mensaje} cuando no hay versión publicada (AC-42, AC-74), y GET /almacen/ruta responde 200 {encontrada: false, motivo: "sin_camino", mensaje: "No se encontró una ruta por los pasillos"} cuando no hay camino (AC-67).
 
 ## Preguntas abiertas
 
 - Confirmación en bloque de los elementos [DERIVADO] (AC-37, AC-41, AC-54, AC-55, HU-37).
-- P-03 pide un aviso en lugar de un error en el 3D sin layout publicado, pero api.md hoy define GET /almacen/layout como 404 "No hay un layout publicado". Se asume que el frontend trata ese 404 como aviso (AC-42, AC-74); el arquitecto confirma si prefiere otro código.
-- P-14: api.md define 422 "No existe un camino hasta el nivel" en GET /almacen/ruta; el AC-67 exige que el frontend resalte la ubicación y muestre "No se encontró una ruta por los pasillos". Confirmar que el 422 se traduce en la UI a ese aviso.
 - P-16: los porcentajes de las clases ABC (A 20 %, B 30 %, C resto) vienen de business-rules.md; confirmar que el director los acepta (AC-70).
