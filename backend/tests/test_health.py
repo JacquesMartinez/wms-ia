@@ -17,3 +17,12 @@ def test_cors_permite_origen_configurado(client: TestClient) -> None:
     origen = get_settings().cors_origins_lista[0]
     respuesta = client.get("/api/v1/health", headers={"Origin": origen})
     assert respuesta.headers["access-control-allow-origin"] == origen
+
+
+def test_cors_rechaza_origen_no_permitido(client: TestClient) -> None:
+    respuesta = client.options(
+        "/api/v1/health",
+        headers={"Origin": "https://otro.ejemplo.com", "Access-Control-Request-Method": "GET"},
+    )
+    assert respuesta.status_code == 400
+    assert "access-control-allow-origin" not in respuesta.headers

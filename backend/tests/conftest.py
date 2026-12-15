@@ -1,3 +1,11 @@
+import os
+
+# Entorno fijo para las pruebas, antes de importar la app: nunca se llama al LLM real
+# y no se depende de un .env local.
+os.environ["LLM_PROVIDER"] = "mock"
+os.environ["LLM_API_KEY"] = ""
+os.environ["CORS_ORIGINS"] = "http://localhost:5173"
+
 from collections.abc import Iterator
 
 import pytest

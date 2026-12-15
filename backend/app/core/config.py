@@ -5,25 +5,42 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Configuración leída del entorno o de .env (ver .env.example)."""
+    """Configuración leída del entorno o de .env (ver .env.example).
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    Se busca el .env de la raíz del repo (al correr desde backend/) y el del directorio
+    actual; las variables de entorno reales siempre tienen prioridad.
+    """
+
+    model_config = SettingsConfigDict(
+        env_file=("../.env", ".env"), env_file_encoding="utf-8", extra="ignore"
+    )
 
     database_url: str = "postgresql+psycopg://wms:wms@localhost:5432/wms"
+    mcp_database_url: str = ""
     jwt_secret: str = "cambia-esto-por-un-valor-largo-aleatorio"
-    jwt_expire_minutes: int = 480
+    jwt_expira_min: int = 480
     cors_origins: str = "http://localhost:5173"
     llm_provider: str = "openrouter"
     llm_base_url: str = "https://openrouter.ai/api/v1"
     llm_model: str = ""
     llm_api_key: str = ""
+    llm_timeout_s: int = 30
     ollama_base_url: str = "http://localhost:11434"
+    chat_limite_por_minuto: int = 20
+    log_level: str = "INFO"
 
     @field_validator("llm_provider")
     @classmethod
     def _proveedor_valido(cls, valor: str) -> str:
         if valor not in {"openrouter", "ollama", "mock"}:
             raise ValueError("LLM_PROVIDER debe ser openrouter, ollama o mock")
+        return valor
+
+    @field_validator("cors_origins")
+    @classmethod
+    def _sin_comodin(cls, valor: str) -> str:
+        if "*" in valor:
+            raise ValueError("CORS_ORIGINS no admite '*': indica los dominios separados por coma")
         return valor
 
     @property
