@@ -99,6 +99,12 @@ JWT HS256 con claims `sub` (id), `rol`, `iat`, `exp` (8 h, `JWT_EXPIRA_MIN=480`)
 se recarga el usuario de la BD: si está inactivo -> 401; el rol efectivo es el de la BD. Sin refresh
 token en el MVP; el frontend redirige al login al recibir 401.
 
+**Primer administrador.** No hay endpoint público para crearlo: se crea por consola con
+`python -m app.crear_admin <username> <nombre> [--password X]` (sin `--password` la pide sin eco; mín. 8
+caracteres; falla si el usuario ya existe). En Docker: `docker exec wms-ia-api-1 python -m app.crear_admin ...`.
+Las dependencias `get_current_user`, `require_roles` y la guardia `bloquear_escritura_consulta` (RN-08)
+viven en `backend/app/deps/auth.py`.
+
 ## Usuarios (`routers/usuarios.py`)
 
 `UsuarioOut {id, username, nombre, rol, activo, creado_en}` (nunca `password_hash`).
