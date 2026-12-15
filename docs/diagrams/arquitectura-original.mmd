@@ -1,0 +1,44 @@
+%% Arquitectura original del WMS IA (2026-12-14). No borrar: los cambios van en arquitectura-final.mmd
+flowchart LR
+    U(["Usuario<br/>admin / supervisor / operario / consulta"])
+    NAV["Navegador<br/>Chrome o Edge"]
+    U --> NAV
+
+    subgraph VPS["VPS Contabo"]
+        subgraph EP["Easypanel - proyecto wms"]
+            subgraph WEB["wms-web (dominio público HTTPS)"]
+                NGINX["nginx<br/>estáticos + proxy /api/"]
+                SPA["React 18 + Vite + TS<br/>Tailwind, TanStack Query, Recharts<br/>almacen3d: three.js / R3F / drei"]
+                NGINX --- SPA
+            end
+
+            subgraph API["wms-api (solo red interna)"]
+                ROUT["routers /api/v1<br/>JWT + require_roles"]
+                SERV["services<br/>reglas RN-01..RN-12<br/>movimientos, layout, ruta, reportes"]
+                SSE["eventos_service<br/>SSE /almacen/eventos"]
+                CHAT["chat_service / sugerencia_service"]
+                LLMC["services/llm/cliente.py<br/>LLM_PROVIDER = openrouter | mock"]
+                subgraph MCP["mcp_server (FastMCP, en proceso)"]
+                    TOOLS["herramientas de solo lectura<br/>buscar_productos, stock_producto,<br/>productos_bajo_minimo, ocupacion_almacen, ..."]
+                end
+                ROUT --> SERV
+                ROUT --> CHAT
+                SERV --> SSE
+                CHAT --> LLMC
+                CHAT -->|"list_tools / call_tool"| TOOLS
+            end
+
+            subgraph DBS["wms-db (solo red interna)"]
+                PG[("PostgreSQL 16<br/>volumen persistente")]
+            end
+        end
+    end
+
+    OR["OpenRouter<br/>LLM externo"]
+
+    NAV -->|"HTTPS"| NGINX
+    NGINX -->|"/api/v1 HTTP interno"| ROUT
+    SSE -.->|"text/event-stream"| NGINX
+    SERV -->|"SQLAlchemy rol wms_app<br/>lectura y escritura"| PG
+    TOOLS -->|"solo SELECT rol wms_lectura<br/>sin SQL del LLM"| PG
+    LLMC -->|"HTTPS function calling"| OR
