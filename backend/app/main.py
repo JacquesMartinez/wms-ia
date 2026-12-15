@@ -9,6 +9,7 @@ from app.routers import (
     auth,
     configuracion,
     health,
+    movimientos,
     productos,
     salud,
     stock,
@@ -26,6 +27,7 @@ api_v1.include_router(ubicaciones.router)
 api_v1.include_router(configuracion.router)
 api_v1.include_router(productos.router)
 api_v1.include_router(stock.router)
+api_v1.include_router(movimientos.router)
 
 
 def create_app() -> FastAPI:

@@ -2,14 +2,19 @@ import logging
 from typing import Any
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger(__name__)
 
 MSG_DATOS_INVALIDOS = "Datos inválidos"
 MSG_CONFLICTO = "Conflicto con datos existentes"
+MSG_MOVIMIENTO_INMUTABLE = "Los movimientos no se pueden modificar ni eliminar; registre un AJUSTE"
+MSG_METODO = "Método no permitido"
+RUTA_MOVIMIENTOS = "/api/v1/movimientos"
 _UBICACIONES_NO_CAMPO = {"body", "query", "path", "header", "cookie"}
 
 
@@ -60,6 +65,8 @@ _PLANTILLAS: dict[str, str] = {
     "dict_type": "Debe ser un objeto",
     "list_type": "Debe ser una lista",
     "extra_forbidden": "Campo no permitido",
+    "union_tag_invalid": "Tipo de movimiento no válido: use ENTRADA, SALIDA o TRASLADO",
+    "union_tag_not_found": "Este campo es obligatorio",
     "datetime_parsing": "Debe ser una fecha y hora válida",
     "datetime_from_date_parsing": "Debe ser una fecha y hora válida",
     "date_parsing": "Debe ser una fecha válida",
@@ -90,6 +97,16 @@ def registrar_manejadores(app: FastAPI) -> None:
     async def _error_negocio(_: Request, exc: ErrorNegocio) -> JSONResponse:
         return JSONResponse(
             status_code=exc.status_code, content={"detail": exc.detail, **exc.extra}
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        if exc.status_code != 405:
+            return await http_exception_handler(request, exc)
+        movimientos = request.url.path.startswith(RUTA_MOVIMIENTOS)  # RN-04, P-06, AC-19
+        detalle = MSG_MOVIMIENTO_INMUTABLE if movimientos else MSG_METODO
+        return JSONResponse(
+            status_code=405, content={"detail": detalle}, headers=dict(exc.headers or {})
         )
 
     @app.exception_handler(RequestValidationError)
