@@ -12,6 +12,7 @@ from app.core import eventos
 from app.models.inventario import Inventario
 from app.models.movimiento import Movimiento
 from app.models.producto import Producto
+from app.services import dashboard_service
 
 D = "/api/v1/dashboard"
 ALERTAS = "/api/v1/alertas/stock-minimo"
@@ -178,7 +179,7 @@ def test_ac_25_diez_movimientos_recientes_ordenados(client, headers, db, crear_n
     assert d["movimientos_hoy"] >= 10
 
 
-def test_ac_26_salida_que_cruza_el_minimo_aparece_en_el_siguiente_get(
+def test_ac_26_alerta_bajo_minimo(
     client, headers, db, crear_nivel, poner_stock, eventos_capturados
 ):
     n = crear_nivel()
@@ -331,3 +332,31 @@ def test_consultas_constantes_y_tiempo_razonable(client, headers, db, crear_nive
     muchas = contar()
     assert muchas == pocas
     assert time.perf_counter() - inicio < 2
+
+
+# --- movimientos_hoy en la zona horaria del almacén ---
+
+
+def test_movimientos_hoy_corta_el_dia_en_hora_de_panama(db, crear_nivel, usuarios):
+    """23:30 locales de ayer (04:30 UTC) no cuentan; 00:30 locales de hoy (05:30 UTC) sí."""
+    n = crear_nivel()
+    p = producto(db)
+    for hora_utc in (4, 5):
+        db.add(
+            Movimiento(
+                tipo="ENTRADA",
+                producto_id=p.id,
+                cantidad=Decimal(1),
+                destino_nivel_id=n.id,
+                usuario_id=usuarios["operario"].id,
+                fecha=datetime(2026, 6, 10, hora_utc, 30, tzinfo=UTC),
+            )
+        )
+    db.commit()
+    ahora = datetime(2026, 6, 10, 6, 0, tzinfo=UTC)  # 01:00 del 10 de junio en Panamá
+    assert dashboard_service.dashboard(db, ahora=ahora).movimientos_hoy == 1
+    # El mismo instante visto desde UTC contaría ambos: la zona es la que manda.
+    assert dashboard_service.inicio_del_dia(ahora, "America/Panama") == datetime(
+        2026, 6, 10, 5, 0, tzinfo=UTC
+    )
+    assert dashboard_service.inicio_del_dia(ahora, "UTC") == datetime(2026, 6, 10, tzinfo=UTC)

@@ -221,7 +221,8 @@ Decisiones del PR 9: la ocupación agrega **niveles activos** (Σ carga / Σ cap
 color con `color_ocupacion`, P-11); una zona sin niveles activos sale con capacidad 0 y `pct` 0; las zonas van
 por código. `bajo_minimo` = productos activos con Σ inventario < `stock_minimo` (RN-06), ordenado por `faltante`
 desc y luego SKU, sin límite; es el mismo contenido que `GET /alertas/stock-minimo`. `movimientos_hoy` = movimientos
-con `fecha` desde las 00:00 UTC del día. Los decimales viajan como número JSON. Evento `alerta_stock`
+con `fecha` desde las 00:00 del día **en la zona horaria del almacén** (`ZONA_HORARIA`, por defecto
+`America/Panama`), convertidas a UTC. Los decimales viajan como número JSON. Evento `alerta_stock`
 `{producto_id, bajo_minimo: bool}` (por `core/eventos.py`, tras el commit) cuando un movimiento o ajuste cruza el
 umbral en cualquier sentido.
 

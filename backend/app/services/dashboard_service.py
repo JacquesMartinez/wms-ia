@@ -7,10 +7,12 @@ un movimiento y desaparece cuando el stock total vuelve a ser >= stock_minimo.
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.models.estante import Estante
 from app.models.inventario import Inventario
 from app.models.movimiento import Movimiento
@@ -115,16 +117,23 @@ def alertas_stock_minimo(db: Session) -> list[AlertaOut]:
     return sorted(alertas, key=lambda a: (-a.faltante, a.producto.sku))
 
 
+def inicio_del_dia(ahora: datetime, zona: str) -> datetime:
+    """00:00 locales del día de `ahora` en la zona del almacén, expresado en UTC."""
+    local = ahora.astimezone(ZoneInfo(zona))
+    return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+
+
 def _movimientos_hoy(db: Session, ahora: datetime) -> int:
-    inicio = ahora.replace(hour=0, minute=0, second=0, microsecond=0)
+    inicio = inicio_del_dia(ahora, get_settings().zona_horaria)
     return (
         db.scalar(select(func.count()).select_from(Movimiento).where(Movimiento.fecha >= inicio))
         or 0
     )
 
 
-def dashboard(db: Session) -> DashboardOut:
-    ahora = datetime.now(UTC)
+def dashboard(db: Session, ahora: datetime | None = None) -> DashboardOut:
+    """`ahora` solo se inyecta en pruebas; por defecto es el instante actual (UTC)."""
+    ahora = ahora or datetime.now(UTC)
     general, por_zona = ocupaciones(db)
     return DashboardOut(
         ocupacion_general=general,
