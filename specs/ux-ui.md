@@ -80,7 +80,7 @@ estados de carga, vacío y error en cada vista, mensajes del backend en español
 - Borrador: vista 3D del borrador con el mismo visor del Almacén 3D (carga diferida con `React.lazy`, "Cargando vista 3D…", sin colores de ocupación ni panel de detalle), "Publicar" (deshabilitado si hay errores; el 422 `{detail: {mensaje, errores}}` y el 403 se muestran en español) y "Descartar" con confirmación (`DELETE /borrador`). Sin borrador, `GET /borrador` da 404 y se muestra el estado vacío.
 - "Generar con IA": instrucciones opcionales (máx. 500) y "La IA está proponiendo el layout…" (puede tardar ~60 s); el 409 (ya hay borrador) y el 422 se muestran como alerta.
 - Versiones paginadas (10) con estado; al pulsar una se abre su detalle en solo lectura (`GET /almacen/layout/{id}`).
-- El resultado de cada acción se muestra junto a su botón (no al inicio de la página, donde no se vería).
+- El resultado de cada acción se muestra encima de su botón (no al inicio de la página, donde no se vería).
 - Tras generar, publicar o descartar se invalida `['layout']`.
 
 ## Disponibilidad (los 4 roles; ruta `/disponibilidad`, HU-08, AC-23, AC-29; DIR-18)

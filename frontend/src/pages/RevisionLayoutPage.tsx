@@ -75,6 +75,14 @@ export function RevisionLayoutPage() {
     })
   }
 
+  // Encima de los botones: debajo podría quedar fuera de la pantalla.
+  const resultado = (
+    <>
+      {error && <Aviso tono="error" rol="alert">{error}</Aviso>}
+      {exito && <Aviso tono="exito" rol="status">{exito}</Aviso>}
+    </>
+  )
+
   return (
     <div className="space-y-6">
       <EncabezadoPagina titulo="Revisión del modelo 3D" descripcion="La IA propone la distribución del almacén; solo se ve en el Almacén 3D cuando tú la publicas." />
@@ -97,6 +105,7 @@ export function RevisionLayoutPage() {
                 <p className="text-sm text-tinta-tenue">Vista previa del borrador, sin colores de ocupación.</p>
               </section>
               <TarjetaLayout plana titulo="Borrador del layout" l={rechazo.length > 0 ? { ...b, valido: false, errores: rechazo } : b} />
+              {resultado}
               <div className="flex flex-wrap gap-3">
                 <button type="button" disabled={ocupado || !b.valido || b.errores.length > 0} onClick={alPublicar} className={`${botonPrimario} px-6`}>
                   Publicar
@@ -120,8 +129,7 @@ export function RevisionLayoutPage() {
               )}
             </>
           )}
-          {error && <Aviso tono="error" rol="alert">{error}</Aviso>}
-          {exito && <Aviso tono="exito" rol="status">{exito}</Aviso>}
+          {!b && resultado}
           <section aria-label="Generar propuesta" className="space-y-3 border-t border-linea pt-5">
             <div>
               <label htmlFor="instrucciones" className={etiqueta}>Instrucciones para la IA (opcional)</label>
@@ -134,6 +142,7 @@ export function RevisionLayoutPage() {
                 className={areaTexto}
               />
             </div>
+            {errorGenerar && <Aviso tono="error" rol="alert">{errorGenerar}</Aviso>}
             <div className="flex items-center justify-between">
               <span className="text-sm text-tinta-tenue tabular-nums">{instrucciones.length}/{MAX_INSTRUCCIONES}</span>
               <button type="button" disabled={ocupado} onClick={alProponer} className={b ? botonSecundario : botonPrimario}>
@@ -141,7 +150,6 @@ export function RevisionLayoutPage() {
                 Generar con IA
               </button>
             </div>
-            {errorGenerar && <Aviso tono="error" rol="alert">{errorGenerar}</Aviso>}
             {proponer.isPending && <Cargando>La IA está proponiendo el layout…</Cargando>}
           </section>
         </section>
