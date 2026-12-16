@@ -463,6 +463,7 @@ intento 2: mismos mensajes + la respuesta anterior + "Corrige estos errores y de
    ok                  -> origen "ia"
    inválido            -> generador determinista
 LLM no disponible (ErrorLLM, timeout) en cualquier intento -> generador determinista, sin más intentos
+intento 1 inválido tras 90 s o más (PRESUPUESTO_LLM_S) -> generador determinista, sin más intentos
 ```
 
 "Inválido" = no es JSON, no pasa `PropuestaLLM`/`Layout`, falla el ensamblado o `validar_layout`
@@ -629,7 +630,8 @@ material y no recalcula umbrales (ADR-12). Las versiones archivadas se ven sin c
   Reconexión 1, 2, 5… máx. 30 s con una sola resincronización por `GET /almacen/estado`
   (`layout_version` decide si se reconstruye la escena, AC-75). Polling de 3 s **solo** con SSE
   caído (P-21).
-- nginx: `proxy_buffering off` y `proxy_read_timeout 1h` en `/api/v1/almacen/eventos`.
+- nginx: `proxy_buffering off` y `proxy_read_timeout 1h` en `/api/v1/almacen/eventos`. La propuesta
+  (`/almacen/layout/propuesta`) ya tiene su `location` con 300 s, porque puede hacer dos llamadas al LLM.
 
 ## 11. Ruta más corta (PR 15, reglas ya fijadas)
 
