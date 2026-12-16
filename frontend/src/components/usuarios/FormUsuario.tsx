@@ -18,6 +18,9 @@ export function FormUsuario({ editando, onCerrar }: { editando: Usuario | null; 
   const [rol, setRol] = useState<Rol>(editando?.rol ?? 'operario')
   const [error, setError] = useState<string | null>(null)
 
+  // Mientras guarda no se puede cerrar: un error posterior quedaría sin dónde mostrarse.
+  const guardando = crear.isPending || actualizar.isPending
+
   async function enviar(e: FormEvent) {
     e.preventDefault()
     setError(null)
@@ -35,7 +38,7 @@ export function FormUsuario({ editando, onCerrar }: { editando: Usuario | null; 
   }
 
   return (
-    <Modal titulo={editando ? `Editar ${editando.username}` : 'Nuevo usuario'} onCerrar={onCerrar}>
+    <Modal titulo={editando ? `Editar ${editando.username}` : 'Nuevo usuario'} onCerrar={guardando ? undefined : onCerrar}>
       <form onSubmit={enviar} className="space-y-4" aria-label="Formulario de usuario">
         {!editando && (
           <label className="block">
@@ -65,10 +68,10 @@ export function FormUsuario({ editando, onCerrar }: { editando: Usuario | null; 
         </label>
         {error && <Aviso tono="error" rol="alert">{error}</Aviso>}
         <div className="flex flex-wrap justify-end gap-3 pt-1">
-          <button type="button" className={botonSecundario} onClick={onCerrar}>
+          <button type="button" className={botonSecundario} disabled={guardando} onClick={onCerrar}>
             Cancelar
           </button>
-          <button type="submit" className={botonPrimario} disabled={crear.isPending || actualizar.isPending}>
+          <button type="submit" className={botonPrimario} disabled={guardando}>
             Guardar
           </button>
         </div>

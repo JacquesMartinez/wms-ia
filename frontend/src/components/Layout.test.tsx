@@ -55,11 +55,21 @@ describe('Menú lateral', () => {
     fireEvent.click(abrirMenu)
     expect(abrirMenu).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('button', { name: 'Cerrar menú' })).toHaveFocus()
+    expect(abrirMenu.closest('[inert]')).not.toBeNull() // Tab no llega al contenido de atrás
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(abrirMenu).toHaveAttribute('aria-expanded', 'false')
     expect(abrirMenu).toHaveFocus()
+    expect(abrirMenu.closest('[inert]')).toBeNull()
     fireEvent.click(abrirMenu)
     fireEvent.click(within(menu()).getByRole('link', { name: 'Historial' }))
     expect(abrirMenu).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('si la ventana pasa a tamaño de escritorio con el cajón abierto, el contenido no queda bloqueado', () => {
+    abrir('operario')
+    const abrirMenu = screen.getByRole('button', { name: 'Abrir menú' })
+    fireEvent.click(abrirMenu)
+    fireEvent(window, new Event('resize')) // innerWidth = 1440
+    expect(abrirMenu.closest('[inert]')).toBeNull()
   })
 })

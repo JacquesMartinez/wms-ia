@@ -1,8 +1,9 @@
+import { PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { LAYOUT_PRUEBA } from './fixtures'
 import {
   calcularVista, cajaConPuntos, cajaDeNiveles, construirEscena, enRadianes, esArrastre, girarY, huellaEstante, limitarObjetivo,
-  puertaEntrada,
+  FOV, puertaEntrada,
   rectanguloPasillo, rectanguloZona,
 } from './geometria'
 import { parsearNiveles, rutaVer3D } from './niveles'
@@ -175,5 +176,23 @@ describe('encuadre del almacén completo', () => {
     const vertical = calcularVista(almacen, 0.6, null).distancia
     expect(cuadrado).toBeGreaterThan(ancho)
     expect(vertical).toBeGreaterThan(cuadrado)
+  })
+
+  // Con la cámara de three.js, no con la fórmula: 603x420 y 1089x420 son tamaños reales del visor del borrador.
+  it.each([[603, 420], [1089, 420], [900, 620], [420, 420], [358, 420], [2000, 420]])('en %i x %i caben las ocho esquinas', (ancho, alto) => {
+    for (const almacen of [LAYOUT_PRUEBA.almacen, { ...LAYOUT_PRUEBA.almacen, largo: 80, ancho: 10 }, { ...LAYOUT_PRUEBA.almacen, largo: 10, ancho: 80 }]) {
+      const v = calcularVista(almacen, ancho / alto, null)
+      const camara = new PerspectiveCamera(FOV, ancho / alto, 0.1, 5000)
+      camara.position.set(...v.posicion)
+      camara.lookAt(...v.objetivo)
+      camara.updateMatrixWorld()
+      let borde = 0
+      for (const x of [0, almacen.largo]) for (const y of [0, Math.min(almacen.alto, 3)]) for (const z of [0, almacen.ancho]) {
+        const p = new Vector3(x, y, z).project(camara)
+        borde = Math.max(borde, Math.abs(p.x), Math.abs(p.y))
+      }
+      expect(borde).toBeLessThan(1)
+      expect(borde).toBeGreaterThan(0.9) // ni más lejos de lo necesario
+    }
   })
 })

@@ -44,6 +44,7 @@ function Enlace({ e, contraida, onIr }: { e: EntradaMenu; contraida: boolean; on
 export function BarraLateral({ usuario, contraida, onContraer, abierta, onCerrar, onSalir }: Props) {
   const cerrar = useRef<HTMLButtonElement>(null)
 
+  // Al abrir, `visibility` no se anima: el navegador no enfoca un elemento que todavía está oculto.
   useEffect(() => {
     if (!abierta) return
     cerrar.current?.focus()
@@ -57,9 +58,9 @@ export function BarraLateral({ usuario, contraida, onContraer, abierta, onCerrar
       {abierta && <div aria-hidden="true" onClick={onCerrar} className="fixed inset-0 z-40 bg-noche/60 lg:hidden" />}
       <div
         id="menu-principal"
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-noche transition-[translate,visibility,width] duration-200 lg:visible lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-noche duration-200 lg:visible lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 ${
           contraida ? 'lg:w-19' : 'lg:w-66'
-        } ${abierta ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}
+        } ${abierta ? 'visible translate-x-0 transition-[translate,width]' : 'invisible -translate-x-full transition-[translate,visibility,width]'}`}
       >
         <div className={`flex h-18 shrink-0 items-center justify-between px-5 ${contraida ? 'lg:justify-center lg:px-0' : ''}`}>
           <h1><Marca conTexto={!contraida} /></h1>

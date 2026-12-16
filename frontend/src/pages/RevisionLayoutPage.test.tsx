@@ -131,7 +131,7 @@ describe('RevisionLayoutPage', () => {
     api({ borrador: lay(), publicar: Response.json({ detail: { mensaje: 'El layout no es válido', errores: [problema('NIVEL_FALTANTE', { nivel_id: 55 })] } }, { status: 422 }) })
     renderApp('/almacen/revision')
     fireEvent.click(await screen.findByRole('button', { name: 'Publicar' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('El layout no es válido')
+    expect(await within(screen.getByRole('region', { name: 'Borrador' })).findByRole('alert')).toHaveTextContent('El layout no es válido')
     const tarjeta = screen.getByRole('article', { name: 'Borrador del layout' })
     expect(within(tarjeta).getByRole('region', { name: 'Errores' })).toHaveTextContent('NIVEL_FALTANTE: Mensaje NIVEL_FALTANTE (nivel 55)')
     expect(within(tarjeta).queryByText('Layout válido')).not.toBeInTheDocument()
@@ -157,7 +157,7 @@ describe('RevisionLayoutPage', () => {
     api({ propuesta: async () => Response.json({ detail: 'Ya hay un borrador de layout' }, { status: 409 }) })
     renderApp('/almacen/revision')
     fireEvent.click(await screen.findByRole('button', { name: 'Generar con IA' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Ya hay un borrador de layout')
+    expect(await within(screen.getByRole('region', { name: 'Generar propuesta' })).findByRole('alert')).toHaveTextContent('Ya hay un borrador de layout')
   })
 
   it('Descartar pide confirmación y no borra hasta confirmar', async () => {
