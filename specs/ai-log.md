@@ -146,4 +146,14 @@ con los mismos comandos. Los indicadores del producto (tiempos, cobertura de reg
 
 ## Conclusión
 
-<!-- CONCLUSIÓN: la escribe el director -->
+La IA aceleró la construcción, pero no reemplazó la dirección del proyecto. Definir primero
+las especificaciones y las reglas de negocio fue lo que permitió que siete agentes trabajaran
+sobre una misma idea del sistema.
+
+La lección principal es que un código que pasa las pruebas locales puede estar mal: el CI
+encontró un interbloqueo entre dos entradas simultáneas, y el agente revisor encontró otro que
+había creado el propio arreglo. Por eso cada cambio pasó por un PR y la fusión fue siempre
+una decisión humana.
+
+Si empezara de nuevo, por ejemplo, usaría al agente de pruebas desde el primer
+módulo, porque al final probó quien programó, y revisaría todos los PR, no solo algunos.
