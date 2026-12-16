@@ -86,6 +86,10 @@ umbral, RN-06) y `FOR SHARE` en TRASLADO (el total no cambia), para que ninguno 
 capacidad con un peso o volumen anteriores a un cambio concurrente. En un traslado con varios
 niveles o productos se ordenan por id antes de bloquear. `ubicacion_service` (capacidades) bloquea
 solo el nivel.
+Los `niveles` se bloquean con `FOR NO KEY UPDATE` (`with_for_update(key_share=True)`), no con `FOR
+UPDATE`: insertar en `inventario` toma un `FOR KEY SHARE` del nivel por la FK, y con `FOR UPDATE` dos
+entradas simultáneas al mismo nivel se interbloquean. `FOR NO KEY UPDATE` choca consigo mismo, así que
+la capacidad (RN-03) se sigue comprobando de una en una.
 
 ## 3. Flujos de IA
 

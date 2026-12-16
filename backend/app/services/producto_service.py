@@ -153,7 +153,7 @@ def _filas_stock(db: Session, producto_id: int) -> list[Inventario]:
             select(Nivel.id)
             .where(Nivel.id.in_([f.nivel_id for f in filas]))
             .order_by(Nivel.id)
-            .with_for_update()
+            .with_for_update(key_share=True)
         )
     return filas
 

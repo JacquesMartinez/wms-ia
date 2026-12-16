@@ -212,7 +212,7 @@ def listar_niveles(db: Session, estante_id: int | None) -> list[NivelOut]:
 
 def _nivel(db: Session, nivel_id: int, *, bloquear: bool = False) -> Nivel:
     consulta = select(Nivel).where(Nivel.id == nivel_id)
-    nivel = db.scalar(consulta.with_for_update() if bloquear else consulta)
+    nivel = db.scalar(consulta.with_for_update(key_share=True) if bloquear else consulta)
     if nivel is None:
         raise HTTPException(status_code=404, detail=f"Nivel {nivel_id} no encontrado")
     return nivel
