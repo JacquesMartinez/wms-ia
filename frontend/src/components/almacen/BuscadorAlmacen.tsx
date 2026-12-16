@@ -1,8 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { Search } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { MIN_BUSQUEDA, buscarAhora, totalDe, useBuscarEnAlmacen, type ResultadoBusqueda } from '../../api/almacen'
 import { useRetraso } from '../../hooks/useRetraso'
 import { num } from '../dashboard/utils'
+import { Aviso } from '../ui/Aviso'
+import { Cargando } from '../ui/Estados'
+import { botonSecundario, campoEnFila, codigo, etiqueta } from '../ui/estilos'
 
 /** Espera tras la última tecla antes de pedir la búsqueda. */
 export const RETRASO_BUSQUEDA_MS = 300
@@ -73,62 +77,65 @@ export function BuscadorAlmacen({ onElegir, onSinResultados, onLimpiar, hayResal
   }
 
   return (
-    <section aria-label="Buscar producto en el almacén" className="space-y-2">
-      <form role="search" onSubmit={alEnviar} className="space-y-1">
-        <label htmlFor="buscar-almacen" className="block font-medium">Buscar producto (nombre o SKU)</label>
-        <div className="flex gap-2">
-          <input
-            id="buscar-almacen"
-            type="search"
-            value={texto}
-            autoComplete="off"
-            placeholder="Ej.: filtro de aceite o FIL-001"
-            onChange={(e) => {
-              turno.current += 1
-              setTexto(e.target.value)
-              setAbierta(true)
-            }}
-            className="min-h-12 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white p-3 text-lg"
-          />
+    <section aria-label="Buscar producto en el almacén" className="space-y-3">
+      <form role="search" onSubmit={alEnviar}>
+        <label htmlFor="buscar-almacen" className={etiqueta}>Buscar producto (nombre o SKU)</label>
+        <div className="mt-1.5 flex gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search aria-hidden="true" className="pointer-events-none absolute top-3.5 left-3.5 size-5 text-tinta-tenue" />
+            <input
+              id="buscar-almacen"
+              type="search"
+              value={texto}
+              autoComplete="off"
+              placeholder="Ej.: filtro de aceite o FIL-001"
+              onChange={(e) => {
+                turno.current += 1
+                setTexto(e.target.value)
+                setAbierta(true)
+              }}
+              className={`${campoEnFila} pl-11`}
+            />
+          </div>
           {(texto !== '' || hayResaltado) && (
-            <button type="button" onClick={limpiar} className="min-h-12 shrink-0 rounded-lg border border-slate-300 bg-white px-4 font-medium">
+            <button type="button" onClick={limpiar} className={botonSecundario}>
               Limpiar
             </button>
           )}
         </div>
       </form>
       {termino.length > 0 && termino.length < MIN_BUSQUEDA && abierta && (
-        <p className="text-sm text-slate-500">Escribe al menos {MIN_BUSQUEDA} caracteres.</p>
+        <p className="text-sm text-tinta-suave">Escribe al menos {MIN_BUSQUEDA} caracteres.</p>
       )}
-      {esperando && <p role="status" aria-busy="true" className="text-slate-500">Buscando…</p>}
+      {esperando && <Cargando>Buscando…</Cargando>}
       {abierta && busqueda.isError && (
-        <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-red-800">
+        <Aviso tono="error" rol="alert">
           No se pudo buscar en el almacén.{' '}
           <button type="button" onClick={() => void busqueda.refetch()} className="font-medium underline">Reintentar</button>
-        </p>
+        </Aviso>
       )}
       {listo && items.length === 0 && (
-        <p role="status" className="rounded-lg border border-slate-300 bg-white p-3">
+        <p role="status" className="rounded-control bg-lienzo px-4 py-3">
           “{termino}” no está en el almacén.
         </p>
       )}
       {items.length > 0 && (
-        <ul aria-label="Productos encontrados" className="space-y-2">
+        <ul aria-label="Productos encontrados" className="divide-y divide-linea overflow-hidden rounded-control border border-linea">
           {items.map((r) => (
             <li key={r.producto.id}>
               <button
                 type="button"
                 onClick={() => elegir(r)}
-                className="block min-h-12 w-full rounded-lg border border-slate-300 bg-white p-3 text-left hover:bg-slate-50"
+                className="block min-h-12 w-full px-4 py-3 text-left hover:bg-marca-50"
               >
                 <span className="flex flex-wrap items-baseline justify-between gap-x-3">
                   <span>
-                    <strong>{r.producto.nombre}</strong> <span className="text-slate-500">{r.producto.sku}</span>
+                    <strong className="font-semibold">{r.producto.nombre}</strong> <span className={codigo}>{r.producto.sku}</span>
                   </span>
                   <span className="font-semibold">{num(totalDe(r))} en total</span>
                 </span>
                 {r.niveles.map((n) => (
-                  <span key={n.nivel_id} className="block text-sm text-slate-600">
+                  <span key={n.nivel_id} className="block text-sm text-tinta-suave">
                     {n.ruta} · {num(n.cantidad)}
                   </span>
                 ))}

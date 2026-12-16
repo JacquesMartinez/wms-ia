@@ -15,6 +15,10 @@ import { IndicadorVivo } from '../components/almacen/IndicadorVivo'
 import { Leyenda } from '../components/almacen/Leyenda'
 import { PanelNivel } from '../components/almacen/PanelNivel'
 import { InfoRuta, ProductoEncontrado } from '../components/almacen/ProductoEncontrado'
+import { Aviso } from '../components/ui/Aviso'
+import { EncabezadoPagina } from '../components/ui/EncabezadoPagina'
+import { Cargando } from '../components/ui/Estados'
+import { botonSecundario, panel } from '../components/ui/estilos'
 
 const AVISO_SIN_LAYOUT = 'Aún no hay un modelo 3D publicado. Un administrador debe revisar y publicar una propuesta.'
 
@@ -83,89 +87,78 @@ export function Almacen3DPage() {
   }, [quitarNiveles])
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-xl font-semibold">Almacén 3D</h2>
-        <IndicadorVivo estado={conexion} />
-        {layoutOut && <span className="text-sm text-slate-500">Layout v{layoutOut.version}</span>}
-      </div>
+    <div className="space-y-5">
+      <EncabezadoPagina
+        titulo="Almacén 3D"
+        junto={<IndicadorVivo estado={conexion} />}
+        acciones={layoutOut && <p className="text-sm text-tinta-tenue">Layout v{layoutOut.version}</p>}
+      />
 
       {esAdmin && sync.data?.desactualizado && sync.data.publicado && (
-        <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 font-medium text-amber-900">
+        <Aviso tono="alerta" rol="alert">
           {sync.data.mensaje ?? 'Layout desactualizado: genera uno nuevo'}{' '}
-          <Link to="/almacen/revision" className="underline">Ir a la revisión del modelo 3D</Link>
-        </p>
+          <Link to="/almacen/revision" className="font-medium underline">Ir a la revisión del modelo 3D</Link>
+        </Aviso>
       )}
 
-      {publicado.isPending && <p role="status" aria-busy="true" className="text-slate-500">Cargando el almacén…</p>}
+      {publicado.isPending && <Cargando>Cargando el almacén…</Cargando>}
       {publicado.isError && (
-        <div className="space-y-2">
-          <p role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-red-800">{mensaje(publicado.error)}</p>
-          <button type="button" onClick={() => void publicado.refetch()} className="min-h-12 rounded-lg border border-slate-300 px-4 font-medium">
-            Reintentar
-          </button>
-        </div>
+        <Aviso tono="error" rol="alert" accion={<button type="button" onClick={() => void publicado.refetch()} className={botonSecundario}>Reintentar</button>}>
+          {mensaje(publicado.error)}
+        </Aviso>
       )}
 
-      {publicado.isSuccess && !layoutOut && (
-        <p role="status" className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sky-900">
-          {publicado.data.mensaje ?? AVISO_SIN_LAYOUT}
-        </p>
-      )}
+      {publicado.isSuccess && !layoutOut && <Aviso tono="info" rol="status">{publicado.data.mensaje ?? AVISO_SIN_LAYOUT}</Aviso>}
 
+      {/* Buscar a la derecha y el visor al lado; en pantallas chicas: buscar, visor y detalle. */}
       {layoutOut && (
-        <>
-          <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr] lg:items-start xl:grid-cols-[minmax(0,1fr)_24rem]">
+          <div className={`${panel} space-y-4 p-5 lg:col-start-2 lg:row-start-1`}>
             <BuscadorAlmacen onElegir={alElegir} onSinResultados={alLimpiar} onLimpiar={alLimpiar} hayResaltado={elegido !== null || pedidos.length > 0} />
-            <div className="space-y-2 empty:hidden">
-              {elegido && (
-                <ProductoEncontrado resultado={elegido} enModelo={enModelo} destino={destino} onDestino={setDestinoElegido} />
-              )}
-              {origen && (
-                <p className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-300 bg-white p-3">
-                  <span>Estoy aquí: <strong>{origen.ruta ?? `Nivel ${origen.id}`}</strong></span>
-                  <button type="button" onClick={() => setOrigen(null)} className="min-h-12 rounded-lg border border-slate-300 px-4 font-medium">
-                    Volver a la entrada
-                  </button>
-                </p>
-              )}
-              {yaAhi && <p role="status" className="rounded-lg border border-orange-300 bg-orange-50 p-3 text-orange-900">Ya estás en este nivel.</p>}
-              {destino !== null && !yaAhi && (
-                <InfoRuta ruta={rutaQ} desde={origen ? (origen.ruta ?? `Nivel ${origen.id}`) : null} mensajeError={mensaje} />
-              )}
-            </div>
+            {elegido && <ProductoEncontrado resultado={elegido} enModelo={enModelo} destino={destino} onDestino={setDestinoElegido} />}
+            {!elegido && pedidos.length > 0 && (
+              <Aviso tono="resaltado" rol="status" accion={<button type="button" onClick={alLimpiar} className={botonSecundario}>Quitar resaltado</button>}>
+                {resaltados.length > 0
+                  ? `Resaltando ${resaltados.length} ${resaltados.length === 1 ? 'nivel' : 'niveles'} en el almacén.`
+                  : 'Ninguno de los niveles pedidos aparece en el modelo 3D publicado.'}
+              </Aviso>
+            )}
+            {origen && (
+              <div className="space-y-3 rounded-control bg-lienzo p-4">
+                <p>Estoy aquí: <strong>{origen.ruta ?? `Nivel ${origen.id}`}</strong></p>
+                <button type="button" onClick={() => setOrigen(null)} className={botonSecundario}>
+                  Volver a la entrada
+                </button>
+              </div>
+            )}
+            {yaAhi && <Aviso tono="ruta" rol="status">Ya estás en este nivel.</Aviso>}
+            {destino !== null && !yaAhi && (
+              <InfoRuta ruta={rutaQ} desde={origen ? (origen.ruta ?? `Nivel ${origen.id}`) : null} mensajeError={mensaje} />
+            )}
           </div>
-          <Leyenda conResaltados={resaltados.length > 0} conRuta={puntosRuta !== null} />
-          {estado.isError && !estado.data && (
-            <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
-              No se pudo cargar la ocupación: {mensaje(estado.error)}{' '}
-              <button type="button" onClick={() => void estado.refetch()} className="font-medium underline">Reintentar</button>
-            </p>
-          )}
-          {!elegido && pedidos.length > 0 && (
-            <p role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-fuchsia-200 bg-fuchsia-50 p-3 text-fuchsia-900">
-              {resaltados.length > 0
-                ? `Resaltando ${resaltados.length} ${resaltados.length === 1 ? 'nivel' : 'niveles'} en el almacén.`
-                : 'Ninguno de los niveles pedidos aparece en el modelo 3D publicado.'}
-              <button type="button" onClick={alLimpiar} className="min-h-12 rounded-lg border border-fuchsia-300 bg-white px-4 font-medium">
-                Quitar resaltado
-              </button>
-            </p>
-          )}
-          <div className="flex flex-col gap-3 lg:flex-row">
-            <div className="min-w-0 flex-1">
-              <Visor3D
-                layout={layoutOut.layout}
-                estado={estado.data ?? null}
-                resaltados={resaltados}
-                ruta={puntosRuta}
-                seleccionado={seleccionado}
-                onSeleccionar={setSeleccionado}
-                etiquetas={etiquetas}
-                className="h-[65vh] min-h-[420px] lg:h-[calc(100vh-15rem)]"
-              />
-            </div>
-            {seleccionado !== null && (
+
+          <div className="min-w-0 space-y-3 lg:sticky lg:top-8 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+            {estado.isError && !estado.data && (
+              <Aviso tono="alerta" rol="alert">
+                No se pudo cargar la ocupación: {mensaje(estado.error)}{' '}
+                <button type="button" onClick={() => void estado.refetch()} className="font-medium underline">Reintentar</button>
+              </Aviso>
+            )}
+            <Visor3D
+              layout={layoutOut.layout}
+              estado={estado.data ?? null}
+              resaltados={resaltados}
+              ruta={puntosRuta}
+              seleccionado={seleccionado}
+              onSeleccionar={setSeleccionado}
+              etiquetas={etiquetas}
+              className="h-[60dvh] min-h-[420px] lg:h-[calc(100dvh-11.5rem)]"
+            />
+            <Leyenda conResaltados={resaltados.length > 0} conRuta={puntosRuta !== null} />
+          </div>
+
+          <div className="lg:col-start-2 lg:row-start-2">
+            {seleccionado !== null ? (
               <PanelNivel
                 key={seleccionado}
                 nivelId={seleccionado}
@@ -173,9 +166,11 @@ export function Almacen3DPage() {
                 onEstoyAqui={(id, ruta) => setOrigen({ id, ruta })}
                 esOrigen={origen?.id === seleccionado}
               />
+            ) : (
+              <p className="px-1 text-sm text-tinta-tenue">Toca un nivel del almacén para ver qué guarda y sus últimos movimientos.</p>
             )}
           </div>
-        </>
+        </div>
       )}
     </div>
   )

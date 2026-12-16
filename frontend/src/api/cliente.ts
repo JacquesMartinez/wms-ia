@@ -23,6 +23,19 @@ const CAMPOS: Record<string, string> = {
   password: 'Contraseña',
   rol: 'Rol',
   activo: 'Estado',
+  sku: 'SKU',
+  categoria: 'Categoría',
+  unidad_medida: 'Unidad',
+  largo_m: 'Largo',
+  ancho_m: 'Ancho',
+  fondo_m: 'Fondo',
+  alto_m: 'Alto',
+  peso_kg: 'Peso',
+  stock_minimo: 'Stock mínimo',
+  codigo: 'Código',
+  numero: 'Número',
+  capacidad_kg: 'Capacidad en kg',
+  capacidad_m3: 'Capacidad en m³',
 }
 
 interface ErrorCampo {

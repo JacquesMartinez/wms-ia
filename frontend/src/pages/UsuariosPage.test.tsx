@@ -55,6 +55,26 @@ describe('UsuariosPage', () => {
     expect(await within(form).findByRole('alert')).toHaveTextContent('El usuario ya existe')
   })
 
+  it('mientras guarda no se cierra, y un 409 tardío se ve en el formulario', async () => {
+    let responder: (r: Response) => void = () => undefined
+    mockFetch((url, init) => {
+      if (init?.method === 'POST') return new Promise<Response>((r) => { responder = r })
+      return url.includes('/usuarios') ? pagina() : undefined
+    })
+    renderApp('/usuarios')
+    await screen.findByText('Ana Pérez')
+    fireEvent.click(screen.getByRole('button', { name: 'Nuevo usuario' }))
+    const form = screen.getByRole('form', { name: 'Formulario de usuario' })
+    fireEvent.change(within(form).getByLabelText(/^Usuario \(/), { target: { value: 'ana' } })
+    fireEvent.change(within(form).getByLabelText('Nombre'), { target: { value: 'Ana' } })
+    fireEvent.change(within(form).getByLabelText(/Contraseña/), { target: { value: 'clave-larga-1' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Guardar' }))
+    await vi.waitFor(() => expect(within(form).getByRole('button', { name: 'Cancelar' })).toBeDisabled())
+    fireEvent.keyDown(form, { key: 'Escape' })
+    responder(Response.json({ detail: 'El usuario ya existe' }, { status: 409 }))
+    expect(await within(form).findByRole('alert')).toHaveTextContent('El usuario ya existe')
+  })
+
   it('desactiva con confirmación y muestra el 409 del último admin', async () => {
     const f = mockFetch((url, init) => {
       if (init?.method === 'PATCH') return Response.json({ detail: 'No puede desactivar ni quitar el rol al último administrador activo' }, { status: 409 })

@@ -1,20 +1,23 @@
 import type { Usuario } from '../../api/tipos'
-import { botonPrimario, botonSecundario } from './estilos'
+import { botonPeligro, botonPrimario, botonSecundario } from '../ui/estilos'
+import { Modal } from '../ui/Modal'
 
 export function ConfirmarEstado({ usuario, onConfirmar, onCancelar }: { usuario: Usuario; onConfirmar: () => void; onCancelar: () => void }) {
+  const accion = usuario.activo ? 'Desactivar' : 'Activar'
   return (
-    <div role="alertdialog" aria-label="Confirmar cambio de estado" className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4">
-      <p>
-        {usuario.activo ? '¿Desactivar' : '¿Activar'} al usuario <strong>{usuario.username}</strong>?
-      </p>
-      <div className="flex gap-2">
-        <button type="button" className={botonPrimario} onClick={onConfirmar}>
-          Confirmar
-        </button>
+    <Modal titulo={`${accion} usuario`} rol="alertdialog" nombre="Confirmar cambio de estado" onCerrar={onCancelar}>
+      <div className="space-y-1">
+        <p>¿{accion} al usuario <strong>{usuario.username}</strong>?</p>
+        <p className="text-tinta-suave">{usuario.activo ? 'No podrá iniciar sesión hasta que lo actives de nuevo.' : 'Podrá volver a iniciar sesión.'}</p>
+      </div>
+      <div className="flex flex-wrap justify-end gap-3">
         <button type="button" className={botonSecundario} onClick={onCancelar}>
           Cancelar
         </button>
+        <button type="button" className={usuario.activo ? botonPeligro : botonPrimario} onClick={onConfirmar}>
+          Confirmar
+        </button>
       </div>
-    </div>
+    </Modal>
   )
 }

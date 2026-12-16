@@ -1,74 +1,67 @@
-import { Link, Outlet } from 'react-router-dom'
+import { Menu } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Outlet } from 'react-router-dom'
 import { useAuth } from '../auth/contexto'
-import { ETIQUETA_ROL, puede } from '../auth/permissions'
+import { BarraLateral } from './nav/BarraLateral'
+import { Marca } from './nav/Marca'
+
+const CLAVE_MENU = 'wms_menu'
+const ANCHO_COMODO = 1280
+/** Punto `lg` de Tailwind: desde aquí el menú es fijo, no un cajón. */
+const ANCHO_MENU_FIJO = 1024
+
+/** Se recuerda lo que eligió la persona; sin elección, se contrae si la pantalla es angosta. */
+function contraidaAlInicio(): boolean {
+  const guardado = localStorage.getItem(CLAVE_MENU)
+  return guardado ? guardado === 'contraido' : window.innerWidth < ANCHO_COMODO
+}
 
 export function Layout() {
   const { usuario, logout } = useAuth()
+  const [contraida, setContraida] = useState(contraidaAlInicio)
+  const [abierta, setAbierta] = useState(false)
+  const botonMenu = useRef<HTMLButtonElement>(null)
+
+  const alternar = () => {
+    localStorage.setItem(CLAVE_MENU, contraida ? 'expandido' : 'contraido')
+    setContraida(!contraida)
+  }
+  const cerrar = useCallback(() => setAbierta(false), [])
+
+  // Con el cajón abierto el resto es `inert`: el foco vuelve al botón cuando deja de serlo.
+  useEffect(() => {
+    if (!abierta) return
+    const boton = botonMenu.current
+    const alRedimensionar = () => window.innerWidth >= ANCHO_MENU_FIJO && setAbierta(false)
+    window.addEventListener('resize', alRedimensionar)
+    return () => {
+      window.removeEventListener('resize', alRedimensionar)
+      boton?.focus()
+    }
+  }, [abierta])
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-200 bg-white px-6 py-2">
-        <h1 className="text-lg font-semibold">WMS IA</h1>
-        <nav className="order-last flex w-full flex-wrap gap-1" aria-label="Principal">
-          <Link to="/" className="rounded-lg px-3 py-3 hover:bg-slate-100">
-            Dashboard
-          </Link>
-          {puede(usuario?.rol, 'disponibilidad') && (
-            <Link to="/disponibilidad" className="rounded-lg px-3 py-3 hover:bg-slate-100">
-              Disponibilidad
-            </Link>
-          )}
-          {puede(usuario?.rol, 'movimientos') && (
-            <Link to="/movimientos/nuevo" className="rounded-lg px-3 py-3 hover:bg-slate-100">
-              Registrar movimiento
-            </Link>
-          )}
-          {puede(usuario?.rol, 'historial') && (
-            <Link to="/historial" className="rounded-lg px-3 py-3 hover:bg-slate-100">
-              Historial
-            </Link>
-          )}
-          {puede(usuario?.rol, 'reportes') && (
-            <Link to="/reportes" className="rounded-lg px-3 py-3 hover:bg-slate-100">
-              Reportes
-            </Link>
-          )}
-          <Link to="/asistente" className="rounded-lg px-3 py-3 hover:bg-slate-100">
-            Asistente IA
-          </Link>
-          {puede(usuario?.rol, 'almacen3d') && (
-            <Link to="/almacen/3d" className="rounded-lg px-3 py-3 hover:bg-slate-100">
-              Almacén 3D
-            </Link>
-          )}
-          {puede(usuario?.rol, 'revision3d') && (
-            <Link to="/almacen/revision" className="rounded-lg px-3 py-3 hover:bg-slate-100">
-              Revisión del modelo 3D
-            </Link>
-          )}
-          {puede(usuario?.rol, 'usuarios') && (
-            <Link to="/usuarios" className="rounded-lg px-3 py-3 hover:bg-slate-100">
-              Usuarios
-            </Link>
-          )}
-        </nav>
-        {usuario && (
-          <div className="ml-auto flex items-center gap-3">
-            <span className="text-sm">
-              {usuario.nombre} · {ETIQUETA_ROL[usuario.rol]}
-            </span>
-            <button
-              type="button"
-              onClick={logout}
-              className="rounded-lg border border-slate-300 px-4 py-3 font-medium"
-            >
-              Cerrar sesión
-            </button>
-          </div>
-        )}
-      </header>
-      <main className="p-6">
-        <Outlet />
-      </main>
+    <div className="min-h-dvh lg:flex">
+      <BarraLateral usuario={usuario} contraida={contraida} onContraer={alternar} abierta={abierta} onCerrar={cerrar} onSalir={logout} />
+      <div className="min-w-0 flex-1" inert={abierta}>
+        <div className="sticky top-0 z-30 flex h-16 items-center gap-3 bg-noche px-3 lg:hidden">
+          <button
+            ref={botonMenu}
+            type="button"
+            onClick={() => setAbierta(true)}
+            aria-label="Abrir menú"
+            aria-expanded={abierta}
+            aria-controls="menu-principal"
+            className="flex size-12 items-center justify-center rounded-control text-white hover:bg-noche-alta"
+          >
+            <Menu aria-hidden="true" className="size-6" />
+          </button>
+          <span aria-hidden="true"><Marca /></span>
+        </div>
+        <main className="mx-auto max-w-[90rem] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          <Outlet />
+        </main>
+      </div>
     </div>
   )
 }

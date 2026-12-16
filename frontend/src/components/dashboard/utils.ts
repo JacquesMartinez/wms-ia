@@ -8,9 +8,9 @@ export const HEX_COLOR: Record<ColorOcupacion, string> = {
 }
 
 export const CLASE_COLOR: Record<ColorOcupacion, string> = {
-  verde: 'border-green-600 bg-green-50 text-green-800',
-  amarillo: 'border-yellow-500 bg-yellow-50 text-yellow-800',
-  rojo: 'border-red-600 bg-red-50 text-red-800',
+  verde: 'border-green-200 bg-green-50 text-green-900',
+  amarillo: 'border-yellow-300 bg-yellow-50 text-yellow-950',
+  rojo: 'border-red-200 bg-red-50 text-red-900',
 }
 
 // Locale fijo y agrupación siempre activa: "es" por defecto no agrupa cifras de 4 dígitos.

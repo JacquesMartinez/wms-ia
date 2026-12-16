@@ -1,8 +1,14 @@
+import { LocateFixed, X } from 'lucide-react'
 import { ApiError } from '../../api/cliente'
 import { useNivelDetalle } from '../../api/almacen'
-import { CLASE_COLOR, fechaLocal, kg, m3, num, pct1 } from '../dashboard/utils'
+import { CLASE_COLOR, kg, m3, num, pct1 } from '../dashboard/utils'
+import { fechaLegible } from '../historial/utils'
+import { Aviso } from '../ui/Aviso'
+import { Cargando } from '../ui/Estados'
+import { botonPrimario, botonSecundario, codigo, panel } from '../ui/estilos'
+import { Medidor } from '../ui/Medidor'
+import { InsigniaTipo } from '../ui/Movimiento'
 
-const TIPO: Record<string, string> = { ENTRADA: 'Entrada', SALIDA: 'Salida', TRASLADO: 'Traslado', AJUSTE: 'Ajuste' }
 const MAX_MOVIMIENTOS = 5
 
 function mensaje(e: unknown): string {
@@ -22,27 +28,28 @@ export function PanelNivel({ nivelId, onCerrar, onEstoyAqui, esOrigen = false }:
   const q = useNivelDetalle(nivelId)
   const d = q.data
   return (
-    <aside aria-label="Detalle del nivel" className="w-full space-y-4 rounded-xl border border-slate-200 bg-white p-4 lg:max-h-[calc(100vh-15rem)] lg:w-96 lg:shrink-0 lg:overflow-y-auto">
+    <aside aria-label="Detalle del nivel" className={`${panel} w-full animate-entrar space-y-5 p-5`}>
       <div className="flex items-start justify-between gap-3">
-        <h3 className="text-lg font-semibold">{d ? d.nivel.ruta : `Nivel ${nivelId}`}</h3>
-        <button type="button" onClick={onCerrar} className="min-h-12 shrink-0 rounded-lg border border-slate-300 px-4 font-medium">
-          Cerrar
+        <h3 className="pt-1.5 text-lg leading-snug font-semibold text-balance">{d ? d.nivel.ruta : `Nivel ${nivelId}`}</h3>
+        <button type="button" onClick={onCerrar} aria-label="Cerrar" title="Cerrar" className="-mt-1 -mr-2 flex size-12 shrink-0 items-center justify-center rounded-control text-tinta-tenue hover:bg-lienzo hover:text-tinta">
+          <X aria-hidden="true" className="size-5" />
         </button>
       </div>
 
       {onEstoyAqui && (esOrigen ? (
-        <p className="rounded-lg border border-orange-300 bg-orange-50 p-3 font-medium text-orange-900">Este nivel es el origen de la ruta.</p>
+        <Aviso tono="ruta">Este nivel es el origen de la ruta.</Aviso>
       ) : (
-        <button type="button" onClick={() => onEstoyAqui(nivelId, d?.nivel.ruta ?? null)} className="min-h-12 w-full rounded-lg bg-slate-800 px-4 font-medium text-white">
+        <button type="button" onClick={() => onEstoyAqui(nivelId, d?.nivel.ruta ?? null)} className={`${botonPrimario} w-full`}>
+          <LocateFixed aria-hidden="true" className="size-5" />
           Estoy aquí
         </button>
       ))}
 
-      {q.isPending && <p role="status" aria-busy="true" className="text-slate-500">Cargando detalle…</p>}
+      {q.isPending && <Cargando>Cargando detalle…</Cargando>}
       {q.isError && (
-        <div className="space-y-2">
-          <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-red-800">{mensaje(q.error)}</p>
-          <button type="button" onClick={() => void q.refetch()} className="min-h-12 rounded-lg border border-slate-300 px-4 font-medium">
+        <div className="space-y-3">
+          <Aviso tono="error" rol="alert">{mensaje(q.error)}</Aviso>
+          <button type="button" onClick={() => void q.refetch()} className={botonSecundario}>
             Reintentar
           </button>
         </div>
@@ -50,8 +57,9 @@ export function PanelNivel({ nivelId, onCerrar, onEstoyAqui, esOrigen = false }:
 
       {d && (
         <>
-          <section aria-label="Capacidad" className={`space-y-1 rounded-lg border-l-4 p-3 ${CLASE_COLOR[d.color]}`}>
-            <p className="text-2xl font-bold">{pct1(d.ocupacion_pct)}</p>
+          <section aria-label="Capacidad" className={`space-y-2 rounded-control border p-4 ${CLASE_COLOR[d.color]}`}>
+            <p className="text-3xl font-semibold tracking-tight">{pct1(d.ocupacion_pct)}</p>
+            <Medidor pct={d.ocupacion_pct} color={d.color} />
             <p className="text-sm">{kg(d.carga_kg)} de {kg(d.nivel.capacidad_kg)}</p>
             <p className="text-sm">{m3(d.carga_m3)} de {m3(d.nivel.capacidad_m3)}</p>
           </section>
@@ -59,14 +67,14 @@ export function PanelNivel({ nivelId, onCerrar, onEstoyAqui, esOrigen = false }:
           <section aria-label="Contenido" className="space-y-2">
             <h4 className="font-semibold">Contenido</h4>
             {d.contenido.length === 0 ? (
-              <p className="text-slate-500">Este nivel está vacío.</p>
+              <p className="text-tinta-suave">Este nivel está vacío.</p>
             ) : (
-              <ul className="divide-y divide-slate-100">
+              <ul className="divide-y divide-linea">
                 {d.contenido.map((c) => (
-                  <li key={c.producto.id} className="flex justify-between gap-3 py-2">
+                  <li key={c.producto.id} className="flex items-center justify-between gap-3 py-2.5">
                     <span>
                       <span className="font-medium">{c.producto.nombre}</span>
-                      <span className="block text-sm text-slate-500">{c.producto.sku}</span>
+                      <span className={`${codigo} block`}>{c.producto.sku}</span>
                     </span>
                     <span className="font-semibold">{num(c.cantidad)}</span>
                   </li>
@@ -78,13 +86,17 @@ export function PanelNivel({ nivelId, onCerrar, onEstoyAqui, esOrigen = false }:
           <section aria-label="Últimos movimientos" className="space-y-2">
             <h4 className="font-semibold">Últimos movimientos</h4>
             {d.ultimos_movimientos.length === 0 ? (
-              <p className="text-slate-500">Todavía no hay movimientos en este nivel.</p>
+              <p className="text-tinta-suave">Todavía no hay movimientos en este nivel.</p>
             ) : (
-              <ul className="space-y-2">
+              <ul className="divide-y divide-linea">
                 {d.ultimos_movimientos.slice(0, MAX_MOVIMIENTOS).map((m) => (
-                  <li key={m.id} className="rounded-lg bg-slate-50 p-2 text-sm">
-                    <span className="font-medium">{TIPO[m.tipo] ?? m.tipo}</span> · {num(m.cantidad)} · {m.producto.nombre}
-                    <span className="block text-slate-500">{fechaLocal(m.fecha)} · {m.usuario.nombre}</span>
+                  <li key={m.id} className="space-y-1 py-3 text-[0.9375rem]">
+                    <div className="flex items-center justify-between gap-3">
+                      <InsigniaTipo tipo={m.tipo} />
+                      <span className="font-semibold">{num(m.cantidad)}</span>
+                    </div>
+                    <p>{m.producto.nombre}</p>
+                    <p className="text-sm text-tinta-tenue">{fechaLegible(m.fecha)} · {m.usuario.nombre}</p>
                   </li>
                 ))}
               </ul>

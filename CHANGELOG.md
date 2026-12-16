@@ -10,6 +10,25 @@ versión.
 
 ## [Sin publicar]
 
+## [1.1.0] - 2026-12-16
+
+### Añadido
+
+- Pantalla Productos (admin y supervisor): registrar, editar, buscar, filtrar, desactivar y reactivar (#72).
+- Pantalla Ubicaciones (admin): datos del almacén y estructura zona, pasillo, estante y nivel con su capacidad (#72).
+- `GET /api/v1/productos/categorias`, de solo lectura (#72).
+
+### Cambiado
+
+- Rediseño visual: menú lateral por rol, fuentes servidas por la app y componentes base comunes (#71).
+- El visor 3D encuadra el almacén completo con cualquier proporción de pantalla (#71).
+
+## [1.0.1] - 2026-12-16
+
+### Añadido
+
+- Conclusión del director en el registro de IA (#74).
+
 ## [1.0.0] - 2026-12-16
 
 Primera versión completa: gestión de un almacén con trazabilidad, reportes, asistente de IA y

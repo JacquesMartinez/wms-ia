@@ -169,7 +169,7 @@ describe('Almacén 3D', () => {
       expect(within(panel).getByText('50,0 %')).toBeInTheDocument()
       expect(within(panel).getByText('600 kg de 1.200 kg')).toBeInTheDocument()
       expect(within(panel).getByText('1,5 m³ de 3 m³')).toBeInTheDocument()
-      expect(within(panel).getByText('Filtro de aceite')).toBeInTheDocument()
+      expect(within(within(panel).getByRole('region', { name: 'Contenido' })).getByText('Filtro de aceite')).toBeInTheDocument()
       expect(within(within(panel).getByRole('region', { name: 'Últimos movimientos' })).getAllByRole('listitem')).toHaveLength(5)
       fireEvent.click(within(panel).getByRole('button', { name: 'Cerrar' }))
       expect(screen.queryByRole('complementary', { name: 'Detalle del nivel' })).not.toBeInTheDocument()
@@ -433,10 +433,10 @@ describe('Almacén 3D', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Elegir nivel 6' }))
       const panel = await screen.findByRole('complementary', { name: 'Detalle del nivel' })
       await within(panel).findByText('Zona A › Pasillo P1 › Estante E1 › Nivel 1')
-      // "Cerrar", "Estoy aquí" (solo lee: fija el origen de la ruta) y el marcador del visor:
+      // Los botones del menú, "Cerrar", "Estoy aquí" (solo lee: fija el origen de la ruta) y el marcador del visor:
       // nada de registrar, ajustar, mover, publicar ni generar.
-      const botones = screen.getAllByRole('button').map((b) => b.textContent)
-      expect(botones.sort()).toEqual(['Cerrar', 'Cerrar sesión', 'Elegir nivel 6', 'Estoy aquí'].sort())
+      const botones = screen.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)
+      expect(botones.sort()).toEqual(['Abrir menú', 'Cerrar menú', 'Expandir menú', 'Cerrar', 'Cerrar sesión', 'Elegir nivel 6', 'Estoy aquí'].sort())
       expect(screen.queryByRole('link', { name: /Registrar movimiento|Revisión del modelo 3D|Usuarios/ })).not.toBeInTheDocument()
       expect(pidio(fn, '/layout/sincronizacion')).toBe(false)
     })

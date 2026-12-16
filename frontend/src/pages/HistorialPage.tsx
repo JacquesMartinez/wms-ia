@@ -1,3 +1,4 @@
+import { History } from 'lucide-react'
 import { useState } from 'react'
 import type { TipoMovimiento } from '../api/dashboard'
 import { useHistorial, type FiltrosHistorial, type MovimientoHistorial } from '../api/historial'
@@ -9,7 +10,11 @@ import { DialogoCorregir } from '../components/historial/DialogoCorregir'
 import { TablaHistorial } from '../components/historial/TablaHistorial'
 import { TIPOS_MOVIMIENTO } from '../components/historial/utils'
 import { BuscadorProducto } from '../components/movimientos/BuscadorProducto'
-import { botonSecundario, campo } from '../components/usuarios/estilos'
+import { Aviso } from '../components/ui/Aviso'
+import { EncabezadoPagina } from '../components/ui/EncabezadoPagina'
+import { Cargando, Vacio } from '../components/ui/Estados'
+import { botonSecundario, campo, etiqueta, panel } from '../components/ui/estilos'
+import { ETIQUETA_TIPO } from '../components/ui/tiposMovimiento'
 import { Paginacion } from '../components/usuarios/Paginacion'
 
 const TAMANO = 15
@@ -36,47 +41,41 @@ export function HistorialPage() {
   }
 
   return (
-    <section className="space-y-4">
-      <h2 className="text-xl font-semibold">Historial de movimientos</h2>
-      <div className="grid items-end gap-3 md:grid-cols-4">
-        <label className="text-sm">
+    <section className="space-y-6">
+      <EncabezadoPagina titulo="Historial de movimientos" descripcion="Todo lo que entró, salió o cambió de lugar. Los movimientos no se borran: se corrigen con un ajuste." />
+      <div className={`${panel} grid items-end gap-4 p-5 sm:grid-cols-3 xl:grid-cols-[1fr_1fr_1fr_2fr_auto]`}>
+        <label className={etiqueta}>
           Tipo
           <select className={campo} value={filtros.tipo} onChange={(e) => cambiar({ tipo: e.target.value as TipoMovimiento | '' })}>
             <option value="">Todos</option>
             {TIPOS_MOVIMIENTO.map((t) => (
-              <option key={t} value={t}>{t}</option>
+              <option key={t} value={t}>{ETIQUETA_TIPO[t]}</option>
             ))}
           </select>
         </label>
-        <label className="text-sm">
+        <label className={etiqueta}>
           Desde
           <input type="date" className={campo} value={filtros.desde} max={filtros.hasta || FECHA_MAXIMA} onChange={(e) => cambiar({ desde: e.target.value })} />
         </label>
-        <label className="text-sm">
+        <label className={etiqueta}>
           Hasta
           <input type="date" className={campo} value={filtros.hasta} min={filtros.desde || undefined} max={FECHA_MAXIMA} onChange={(e) => cambiar({ hasta: e.target.value })} />
         </label>
+        <div className="min-w-0 sm:col-span-2 xl:col-span-1">
+          <BuscadorProducto flotante seleccionado={producto} onSeleccionar={(p) => { setProducto(p); cambiar({ productoId: p?.id ?? null }) }} />
+        </div>
         <button type="button" className={botonSecundario} onClick={limpiar} disabled={!hayFiltros}>
           Limpiar filtros
         </button>
       </div>
-      <div className="max-w-xl">
-        <BuscadorProducto seleccionado={producto} onSeleccionar={(p) => { setProducto(p); cambiar({ productoId: p?.id ?? null }) }} />
-      </div>
 
       {fechasInvertidas && (
-        <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">
-          La fecha &quot;Desde&quot; no puede ser posterior a &quot;Hasta&quot;.
-        </p>
+        <Aviso tono="error" rol="alert">La fecha &quot;Desde&quot; no puede ser posterior a &quot;Hasta&quot;.</Aviso>
       )}
-      {(isPending || isPlaceholderData) && <p role="status" aria-busy="true" className="text-slate-500">Cargando historial…</p>}
-      {isError && (
-        <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">
-          {mensajeError(error)}
-        </p>
-      )}
+      {(isPending || isPlaceholderData) && <Cargando>Cargando historial…</Cargando>}
+      {isError && <Aviso tono="error" rol="alert">{mensajeError(error)}</Aviso>}
       {data && !isPlaceholderData && data.items.length === 0 && (
-        <p className="text-slate-600">{hayFiltros ? 'No hay movimientos con esos filtros.' : 'Aún no hay movimientos registrados.'}</p>
+        <Vacio Icono={History}>{hayFiltros ? 'No hay movimientos con esos filtros.' : 'Aún no hay movimientos registrados.'}</Vacio>
       )}
       {data && data.items.length > 0 && <TablaHistorial movimientos={data.items} puedeCorregir={puedeCorregir} onCorregir={setACorregir} />}
       {data && data.total > 0 && (

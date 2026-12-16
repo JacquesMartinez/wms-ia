@@ -1,35 +1,45 @@
+import { ArrowLeftRight, CircleCheck } from 'lucide-react'
 import type { Alerta, MovimientoReciente } from '../../api/dashboard'
-import { fechaLocal, num } from './utils'
-
-const th = 'px-3 py-2 text-left font-medium'
-const td = 'px-3 py-2'
+import { fechaLegible } from '../historial/utils'
+import { codigo, panel, tituloPanel } from '../ui/estilos'
+import { Vacio } from '../ui/Estados'
+import { Medidor } from '../ui/Medidor'
+import { InsigniaTipo, Recorrido } from '../ui/Movimiento'
+import { num } from './utils'
 
 export function TablaAlertas({ alertas }: { alertas: Alerta[] }) {
   return (
-    <section aria-label="Alertas de stock mínimo" className="rounded-xl border border-red-200 bg-white p-4">
-      <h3 className="mb-2 font-semibold text-red-700">Alertas: productos bajo mínimo</h3>
+    <section aria-label="Alertas de stock mínimo" className={`${panel} overflow-hidden`}>
+      <div className="px-5 pt-5 pb-2">
+        <h3 className={tituloPanel}>Productos bajo mínimo</h3>
+        {alertas.length > 0 && <p className="text-sm text-tinta-tenue">La barra compara el stock con su mínimo.</p>}
+      </div>
       {alertas.length === 0 ? (
-        <p className="text-slate-500">Sin alertas: todos los productos están sobre su mínimo.</p>
+        <Vacio Icono={CircleCheck} compacto>Sin alertas: todos los productos están sobre su mínimo.</Vacio>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-red-50 text-red-800">
+          <table className="tabla">
+            <thead>
               <tr>
-                <th className={th}>SKU</th>
-                <th className={th}>Producto</th>
-                <th className={th}>Stock total</th>
-                <th className={th}>Mínimo</th>
-                <th className={th}>Faltante</th>
+                <th scope="col">Producto</th>
+                <th scope="col" className="num">Stock total</th>
+                <th scope="col" className="num">Mínimo</th>
+                <th scope="col" className="num">Faltante</th>
               </tr>
             </thead>
             <tbody>
               {alertas.map((a) => (
-                <tr key={a.producto.id} className="border-t border-red-100 text-red-700">
-                  <td className={td}>{a.producto.sku}</td>
-                  <td className={td}>{a.producto.nombre}</td>
-                  <td className={td}>{num(a.stock_total)}</td>
-                  <td className={td}>{num(a.stock_minimo)}</td>
-                  <td className={`${td} font-bold`}>{num(a.faltante)}</td>
+                <tr key={a.producto.id}>
+                  <td>
+                    <p className="font-medium">{a.producto.nombre}</p>
+                    <p className={codigo}>{a.producto.sku}</p>
+                  </td>
+                  <td className="num w-24 sm:w-32">
+                    <p className="mb-1.5">{num(a.stock_total)}</p>
+                    <Medidor pct={a.stock_minimo > 0 ? (a.stock_total / a.stock_minimo) * 100 : 0} color="rojo" />
+                  </td>
+                  <td className="num text-tinta-suave">{num(a.stock_minimo)}</td>
+                  <td className="num font-semibold text-red-700">{num(a.faltante)}</td>
                 </tr>
               ))}
             </tbody>
@@ -42,34 +52,36 @@ export function TablaAlertas({ alertas }: { alertas: Alerta[] }) {
 
 export function TablaMovimientos({ movimientos }: { movimientos: MovimientoReciente[] }) {
   return (
-    <section aria-label="Últimos movimientos" className="rounded-xl border border-slate-200 bg-white p-4">
-      <h3 className="mb-2 font-semibold">Últimos movimientos</h3>
+    <section aria-label="Últimos movimientos" className={`${panel} overflow-hidden`}>
+      <h3 className={`${tituloPanel} px-5 pt-5 pb-2`}>Últimos movimientos</h3>
       {movimientos.length === 0 ? (
-        <p className="text-slate-500">Aún no hay movimientos registrados.</p>
+        <Vacio Icono={ArrowLeftRight} compacto>Aún no hay movimientos registrados.</Vacio>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50">
+          <table className="tabla tabla-fichas">
+            <thead>
               <tr>
-                <th className={th}>Fecha</th>
-                <th className={th}>Tipo</th>
-                <th className={th}>Producto</th>
-                <th className={th}>Cantidad</th>
-                <th className={th}>Origen</th>
-                <th className={th}>Destino</th>
-                <th className={th}>Usuario</th>
+                <th scope="col">Tipo</th>
+                <th scope="col">Producto</th>
+                <th scope="col" className="num">Cantidad</th>
+                <th scope="col">Ubicación</th>
+                <th scope="col">Registrado</th>
               </tr>
             </thead>
             <tbody>
               {movimientos.map((m) => (
-                <tr key={m.id} className="border-t border-slate-100">
-                  <td className={td}>{fechaLocal(m.fecha)}</td>
-                  <td className={td}>{m.tipo}</td>
-                  <td className={td}>{m.producto.sku} · {m.producto.nombre}</td>
-                  <td className={td}>{num(m.cantidad)}</td>
-                  <td className={td}>{m.origen?.ruta ?? '—'}</td>
-                  <td className={td}>{m.destino?.ruta ?? '—'}</td>
-                  <td className={td}>{m.usuario.nombre}</td>
+                <tr key={m.id}>
+                  <td data-celda="tipo"><InsigniaTipo tipo={m.tipo} /></td>
+                  <td>
+                    <p className="font-medium">{m.producto.nombre}</p>
+                    <p className={codigo}>{m.producto.sku}</p>
+                  </td>
+                  <td data-celda="cantidad" className="num font-semibold">{num(m.cantidad)}</td>
+                  <td data-celda="ubicacion"><Recorrido origen={m.origen} destino={m.destino} /></td>
+                  <td data-celda="registrado">
+                    <p className="whitespace-nowrap tabular-nums">{fechaLegible(m.fecha)}</p>
+                    <p className="text-sm text-tinta-tenue">{m.usuario.nombre}</p>
+                  </td>
                 </tr>
               ))}
             </tbody>

@@ -42,6 +42,11 @@ def crear(datos: ProductoCreate, db: Session = Depends(get_db)) -> ProductoOut:
     return svc.crear(db, datos)
 
 
+@router.get("/categorias", response_model=list[str], dependencies=[LEER])
+def categorias(db: Session = Depends(get_db)) -> list[str]:
+    return svc.categorias(db)
+
+
 @router.get("/sku/{sku}", response_model=ProductoOut, dependencies=[LEER])
 def por_sku(sku: str, db: Session = Depends(get_db)) -> ProductoOut:
     return svc.obtener_por_sku(db, sku)

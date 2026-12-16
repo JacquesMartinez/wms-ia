@@ -4,7 +4,9 @@ import { useActualizarUsuario, useCrearUsuario } from '../../api/usuarios'
 import { useAuth } from '../../auth/contexto'
 import { ETIQUETA_ROL } from '../../auth/permissions'
 import { ROLES, mensajeError } from './utils'
-import { botonPrimario, botonSecundario, campo } from './estilos'
+import { Aviso } from '../ui/Aviso'
+import { botonPrimario, botonSecundario, campo, etiqueta } from '../ui/estilos'
+import { Modal } from '../ui/Modal'
 
 export function FormUsuario({ editando, onCerrar }: { editando: Usuario | null; onCerrar: () => void }) {
   const crear = useCrearUsuario()
@@ -15,6 +17,9 @@ export function FormUsuario({ editando, onCerrar }: { editando: Usuario | null; 
   const [password, setPassword] = useState('')
   const [rol, setRol] = useState<Rol>(editando?.rol ?? 'operario')
   const [error, setError] = useState<string | null>(null)
+
+  // Mientras guarda no se puede cerrar: un error posterior quedaría sin dónde mostrarse.
+  const guardando = crear.isPending || actualizar.isPending
 
   async function enviar(e: FormEvent) {
     e.preventDefault()
@@ -33,47 +38,44 @@ export function FormUsuario({ editando, onCerrar }: { editando: Usuario | null; 
   }
 
   return (
-    <form onSubmit={enviar} className="space-y-3 rounded-xl bg-white p-4 shadow" aria-label="Formulario de usuario">
-      <h3 className="text-lg font-semibold">{editando ? `Editar ${editando.username}` : 'Nuevo usuario'}</h3>
-      {!editando && (
+    <Modal titulo={editando ? `Editar ${editando.username}` : 'Nuevo usuario'} onCerrar={guardando ? undefined : onCerrar}>
+      <form onSubmit={enviar} className="space-y-4" aria-label="Formulario de usuario">
+        {!editando && (
+          <label className="block">
+            <span className={etiqueta}>Usuario (3 a 50: letras minúsculas, números, . _ -)</span>
+            <input className={campo} value={username} onChange={(e) => setUsername(e.target.value)} minLength={3} maxLength={50} pattern="[a-z0-9._\-]+" title="Solo minúsculas, números, punto, guion y guion bajo" required />
+          </label>
+        )}
         <label className="block">
-          <span className="text-sm font-medium">Usuario (3 a 50: letras minúsculas, números, . _ -)</span>
-          <input className={campo} value={username} onChange={(e) => setUsername(e.target.value)} minLength={3} maxLength={50} pattern="[a-z0-9._\-]+" title="Solo minúsculas, números, punto, guion y guion bajo" required />
+          <span className={etiqueta}>Nombre</span>
+          <input className={campo} value={nombre} onChange={(e) => setNombre(e.target.value)} required />
         </label>
-      )}
-      <label className="block">
-        <span className="text-sm font-medium">Nombre</span>
-        <input className={campo} value={nombre} onChange={(e) => setNombre(e.target.value)} required />
-      </label>
-      {!editando && (
+        {!editando && (
+          <label className="block">
+            <span className={etiqueta}>Contraseña (8 a 72 caracteres)</span>
+            <input type="password" className={campo} value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} maxLength={72} autoComplete="new-password" required />
+          </label>
+        )}
         <label className="block">
-          <span className="text-sm font-medium">Contraseña (8 a 72 caracteres)</span>
-          <input type="password" className={campo} value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} maxLength={72} autoComplete="new-password" required />
+          <span className={etiqueta}>Rol</span>
+          <select className={campo} value={rol} onChange={(e) => setRol(e.target.value as Rol)}>
+            {ROLES.map((r) => (
+              <option key={r} value={r}>
+                {ETIQUETA_ROL[r]}
+              </option>
+            ))}
+          </select>
         </label>
-      )}
-      <label className="block">
-        <span className="text-sm font-medium">Rol</span>
-        <select className={campo} value={rol} onChange={(e) => setRol(e.target.value as Rol)}>
-          {ROLES.map((r) => (
-            <option key={r} value={r}>
-              {ETIQUETA_ROL[r]}
-            </option>
-          ))}
-        </select>
-      </label>
-      {error && (
-        <p role="alert" className="text-red-600">
-          {error}
-        </p>
-      )}
-      <div className="flex gap-2">
-        <button type="submit" className={botonPrimario} disabled={crear.isPending || actualizar.isPending}>
-          Guardar
-        </button>
-        <button type="button" className={botonSecundario} onClick={onCerrar}>
-          Cancelar
-        </button>
-      </div>
-    </form>
+        {error && <Aviso tono="error" rol="alert">{error}</Aviso>}
+        <div className="flex flex-wrap justify-end gap-3 pt-1">
+          <button type="button" className={botonSecundario} disabled={guardando} onClick={onCerrar}>
+            Cancelar
+          </button>
+          <button type="submit" className={botonPrimario} disabled={guardando}>
+            Guardar
+          </button>
+        </div>
+      </form>
+    </Modal>
   )
 }

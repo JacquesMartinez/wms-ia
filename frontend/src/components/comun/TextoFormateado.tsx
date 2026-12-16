@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
  * Todo lo demás (HTML, enlaces, imágenes) sale como texto: la respuesta nunca inserta HTML ni carga nada externo.
  */
 export function TextoFormateado({ texto }: { texto: string }) {
-  return <div className="space-y-2">{bloques(texto).map((b, i) => <Bloque key={i} b={b} />)}</div>
+  return <div className="space-y-2.5 leading-relaxed">{bloques(texto).map((b, i) => <Bloque key={i} b={b} />)}</div>
 }
 
 type TipoBloque = 'tabla' | 'lista' | 'titulo' | 'parrafo'
@@ -52,7 +52,7 @@ function Bloque({ b }: { b: DatosBloque }) {
   if (b.tipo === 'titulo') return <p className="font-semibold">{negritas(b.lineas[0].replace(ES_TITULO, ''))}</p>
   if (b.tipo === 'lista') {
     return (
-      <ul className="list-disc space-y-1 pl-5">
+      <ul className="list-disc space-y-1 pl-5 marker:text-marca-500">
         {b.lineas.map((l, i) => <li key={i}>{negritas(l.replace(ES_VINETA, ''))}</li>)}
       </ul>
     )
@@ -62,13 +62,13 @@ function Bloque({ b }: { b: DatosBloque }) {
     return (
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
-          <thead className="text-slate-500">
-            <tr>{celdas(b.lineas[0]).map((c, i) => <th key={i} scope="col" className="py-1 pr-4 font-medium">{negritas(c)}</th>)}</tr>
+          <thead className="text-tinta-tenue">
+            <tr>{celdas(b.lineas[0]).map((c, i) => <th key={i} scope="col" className="py-1.5 pr-4 font-medium">{negritas(c)}</th>)}</tr>
           </thead>
           <tbody>
             {b.lineas.slice(2).map((l, i) => (
-              <tr key={i} className="border-t border-slate-100">
-                {celdas(l).map((c, j) => <td key={j} className="py-1 pr-4">{negritas(c)}</td>)}
+              <tr key={i} className="border-t border-linea">
+                {celdas(l).map((c, j) => <td key={j} className="py-1.5 pr-4">{negritas(c)}</td>)}
               </tr>
             ))}
           </tbody>

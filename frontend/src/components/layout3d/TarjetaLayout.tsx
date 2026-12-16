@@ -1,4 +1,6 @@
+import { CircleAlert, CircleCheck } from 'lucide-react'
 import type { LayoutOut, ProblemaLayout } from '../../api/layout'
+import { panel, tituloPanel } from '../ui/estilos'
 import { ETIQUETA_ORIGEN, fecha } from './utils'
 
 function ubicar(p: ProblemaLayout): string {
@@ -12,9 +14,9 @@ function ubicar(p: ProblemaLayout): string {
 
 export function ListaProblemas({ titulo, problemas, tipo }: { titulo: string; problemas: ProblemaLayout[]; tipo: 'error' | 'advertencia' }) {
   if (problemas.length === 0) return null
-  const estilo = tipo === 'error' ? 'border-red-300 bg-red-50 text-red-800' : 'border-amber-300 bg-amber-50 text-amber-900'
+  const estilo = tipo === 'error' ? 'border-red-200 bg-red-50 text-red-900' : 'border-amber-300 bg-amber-50 text-amber-950'
   return (
-    <section aria-label={titulo} className={`space-y-1 rounded-lg border p-3 ${estilo}`}>
+    <section aria-label={titulo} className={`space-y-1 rounded-control border p-4 ${estilo}`}>
       <h4 className="font-semibold">
         {titulo} ({problemas.length})
       </h4>
@@ -30,17 +32,19 @@ export function ListaProblemas({ titulo, problemas, tipo }: { titulo: string; pr
   )
 }
 
-export function TarjetaLayout({ titulo, l }: { titulo: string; l: LayoutOut }) {
+/** `plana`: sin marco propio, para cuando ya está dentro de un panel. */
+export function TarjetaLayout({ titulo, l, plana = false }: { titulo: string; l: LayoutOut; plana?: boolean }) {
   return (
-    <article aria-label={titulo} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-      <h3 className="font-semibold">{titulo}</h3>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
-        <div><dt className="text-slate-500">Versión</dt><dd>v{l.version}</dd></div>
-        <div><dt className="text-slate-500">Origen</dt><dd>{ETIQUETA_ORIGEN[l.origen]}</dd></div>
-        <div><dt className="text-slate-500">Creado</dt><dd>{fecha(l.creado_en)}</dd></div>
-        <div><dt className="text-slate-500">Publicado</dt><dd>{fecha(l.publicado_en)}</dd></div>
+    <article aria-label={titulo} className={`space-y-4 ${plana ? '' : `${panel} p-5 sm:p-6`}`}>
+      <h3 className={tituloPanel}>{titulo}</h3>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-[0.9375rem] [&_dt]:text-sm [&_dt]:text-tinta-tenue">
+        <div><dt>Versión</dt><dd>v{l.version}</dd></div>
+        <div><dt>Origen</dt><dd>{ETIQUETA_ORIGEN[l.origen]}</dd></div>
+        <div><dt>Creado</dt><dd>{fecha(l.creado_en)}</dd></div>
+        <div><dt>Publicado</dt><dd>{fecha(l.publicado_en)}</dd></div>
       </dl>
-      <p className="text-sm">
+      <p className="flex items-center gap-2 text-[0.9375rem] font-medium">
+        {l.valido ? <CircleCheck aria-hidden="true" className="size-5 text-green-600" /> : <CircleAlert aria-hidden="true" className="size-5 text-red-600" />}
         {l.valido ? 'Layout válido' : 'Layout con errores: no se puede publicar'}
       </p>
       <ListaProblemas titulo="Errores" problemas={l.errores} tipo="error" />

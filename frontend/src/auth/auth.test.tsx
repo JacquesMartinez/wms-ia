@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DASH_VACIO, iniciarSesion, mockFetch, renderApp, usuario } from '../test/utils'
 
@@ -23,7 +23,8 @@ describe('Login y rutas protegidas', () => {
     llenarLogin()
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
     expect(localStorage.getItem('wms_token')).toBe('abc')
-    expect(screen.getByText(/Administrador · Administrador/)).toBeInTheDocument()
+    // Nombre y rol, cada uno en su línea.
+    expect(within(screen.getByRole('group', { name: 'Sesión' })).getAllByText('Administrador')).toHaveLength(2)
     const llamada = fetchMock.mock.calls[0]
     expect(JSON.parse(String(llamada[1]?.body))).toEqual({ username: 'admin', password: 'secreta123' })
   })
@@ -80,7 +81,8 @@ describe('Login y rutas protegidas', () => {
       () => Response.json(DASH_VACIO),
     )
     renderApp('/')
-    expect(await screen.findByText(/Nuevo Nombre · Operario/)).toBeInTheDocument()
+    expect(await screen.findByText('Nuevo Nombre')).toBeInTheDocument()
+    expect(within(screen.getByRole('group', { name: 'Sesión' })).getByText('Operario')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Usuarios' })).not.toBeInTheDocument()
     expect(JSON.parse(localStorage.getItem('wms_usuario') ?? '{}').rol).toBe('operario')
   })

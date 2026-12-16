@@ -1,13 +1,17 @@
+import { UserPlus, Users } from 'lucide-react'
 import { useState } from 'react'
 import type { Rol, Usuario } from '../api/tipos'
 import { useActualizarUsuario, useUsuarios, type FiltrosUsuarios } from '../api/usuarios'
 import { ETIQUETA_ROL } from '../auth/permissions'
 import { ConfirmarEstado } from '../components/usuarios/ConfirmarEstado'
-import { botonPrimario, campo } from '../components/usuarios/estilos'
 import { FormUsuario } from '../components/usuarios/FormUsuario'
 import { mensajeError, ROLES } from '../components/usuarios/utils'
 import { Paginacion } from '../components/usuarios/Paginacion'
 import { TablaUsuarios } from '../components/usuarios/TablaUsuarios'
+import { Aviso } from '../components/ui/Aviso'
+import { EncabezadoPagina } from '../components/ui/EncabezadoPagina'
+import { Cargando, Vacio } from '../components/ui/Estados'
+import { botonPrimario, campo, etiqueta } from '../components/ui/estilos'
 
 const TAMANO = 10
 
@@ -34,10 +38,19 @@ export function UsuariosPage() {
   }
 
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <h2 className="mr-auto text-xl font-semibold">Usuarios</h2>
-        <label className="text-sm">
+    <section className="space-y-6">
+      <EncabezadoPagina
+        titulo="Usuarios"
+        descripcion="Quién entra al sistema y qué puede hacer."
+        acciones={(
+          <button type="button" className={botonPrimario} onClick={() => { setEditando(null); setFormAbierto(true) }}>
+            <UserPlus aria-hidden="true" className="size-5" />
+            Nuevo usuario
+          </button>
+        )}
+      />
+      <div className="grid max-w-md grid-cols-2 gap-3">
+        <label className={etiqueta}>
           Rol
           <select className={campo} value={filtros.rol} onChange={(e) => cambiar({ rol: e.target.value as Rol | '' })}>
             <option value="">Todos</option>
@@ -48,7 +61,7 @@ export function UsuariosPage() {
             ))}
           </select>
         </label>
-        <label className="text-sm">
+        <label className={etiqueta}>
           Estado
           <select className={campo} value={filtros.activo} onChange={(e) => cambiar({ activo: e.target.value as FiltrosUsuarios['activo'] })}>
             <option value="">Todos</option>
@@ -56,28 +69,17 @@ export function UsuariosPage() {
             <option value="false">Inactivos</option>
           </select>
         </label>
-        <button type="button" className={botonPrimario} onClick={() => { setEditando(null); setFormAbierto(true) }}>
-          Nuevo usuario
-        </button>
       </div>
 
       {formAbierto && (
         <FormUsuario key={editando?.id ?? 'nuevo'} editando={editando} onCerrar={() => { setFormAbierto(false); setEditando(null) }} />
       )}
-      {errorAccion && (
-        <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">
-          {errorAccion}
-        </p>
-      )}
+      {errorAccion && <Aviso tono="error" rol="alert">{errorAccion}</Aviso>}
       {aConfirmar && <ConfirmarEstado usuario={aConfirmar} onConfirmar={confirmarCambioActivo} onCancelar={() => setAConfirmar(null)} />}
 
-      {isPending && <p role="status">Cargando usuarios...</p>}
-      {isError && (
-        <p role="alert" className="text-red-600">
-          {mensajeError(error)}
-        </p>
-      )}
-      {data && data.items.length === 0 && <p className="text-slate-500">No hay usuarios con esos filtros.</p>}
+      {isPending && <Cargando>Cargando usuarios...</Cargando>}
+      {isError && <Aviso tono="error" rol="alert">{mensajeError(error)}</Aviso>}
+      {data && data.items.length === 0 && <Vacio Icono={Users}>No hay usuarios con esos filtros.</Vacio>}
       {data && data.items.length > 0 && (
         <TablaUsuarios usuarios={data.items} onEditar={(u) => { setEditando(u); setFormAbierto(true) }} onCambiarEstado={setAConfirmar} />
       )}

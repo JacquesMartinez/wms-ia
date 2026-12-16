@@ -162,8 +162,8 @@ Un redespliegue de `wms-api` no deja caída la web: nginx vuelve a resolver la d
 
 | Suite | Resultado el 2026-12-16 |
 |---|---|
-| Backend (pytest) | 977 pruebas en verde y 98 % de cobertura, con PostgreSQL 16 |
-| Frontend (Vitest) | 184 pruebas en verde; `npm run lint` sin avisos |
+| Backend (pytest) | 980 pruebas en verde y 98 % de cobertura, con PostgreSQL 16 |
+| Frontend (Vitest) | 242 pruebas en verde; `npm run lint` sin avisos |
 
 ```bash
 cd backend && pytest -q --cov=app          # sin PostgreSQL se omiten 16 pruebas de concurrencia

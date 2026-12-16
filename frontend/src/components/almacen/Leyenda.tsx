@@ -10,23 +10,23 @@ const ITEMS = [
 /** Leyenda de colores de ocupación (RN-11); el contorno fucsia solo aparece si hay niveles resaltados. */
 export function Leyenda({ conResaltados, conSugeridos = false, conRuta = false }: { conResaltados: boolean; conSugeridos?: boolean; conRuta?: boolean }) {
   return (
-    <ul aria-label="Leyenda de ocupación" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-700">
-      <li className="font-medium">Ocupación:</li>
+    <ul aria-label="Leyenda de ocupación" className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-tinta-suave">
+      <li className="font-medium text-tinta">Ocupación:</li>
       {ITEMS.map((i) => (
         <li key={i.texto} className="flex items-center gap-2">
-          <span aria-hidden="true" className="size-4 rounded border border-slate-400" style={{ backgroundColor: i.color }} />
+          <span aria-hidden="true" className="size-3.5 rounded-sm" style={{ backgroundColor: i.color }} />
           {i.texto}
         </li>
       ))}
       {conResaltados && (
         <li className="flex items-center gap-2">
-          <span aria-hidden="true" className="size-4 rounded border-2" style={{ borderColor: COLOR_RESALTADO, backgroundColor: `${COLOR_RESALTADO}55` }} />
+          <span aria-hidden="true" className="size-3.5 rounded-sm border-2" style={{ borderColor: COLOR_RESALTADO, backgroundColor: `${COLOR_RESALTADO}55` }} />
           Resaltado
         </li>
       )}
       {conSugeridos && (
         <li className="flex items-center gap-2">
-          <span aria-hidden="true" className="size-4 rounded border-2" style={{ borderColor: COLOR_SUGERENCIA, backgroundColor: `${COLOR_SUGERENCIA}55` }} />
+          <span aria-hidden="true" className="size-3.5 rounded-sm border-2" style={{ borderColor: COLOR_SUGERENCIA, backgroundColor: `${COLOR_SUGERENCIA}55` }} />
           Sugerido por la IA (1, 2, 3)
         </li>
       )}
