@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { INTERVALO_RESPALDO_MS, useEstadoAlmacen, useSincronizarVersionLayout } from './almacen'
+import { INTERVALO_RESPALDO_MS, useEstadoAlmacen, useNivelDetalle, useSincronizarVersionLayout } from './almacen'
 import { EVENTO_SESION_EXPIRADA } from './cliente'
 import { SILENCIO_MAXIMO_MS, aplicarEvento, esperaReconexion, useEventosAlmacen } from './eventos'
 
@@ -252,6 +252,58 @@ describe('polling de respaldo (P-21, AC-63, AC-81)', () => {
     expect(result.current.c).toBe('reconectando')
     await avanzar(1000)
     expect(result.current.c).toBe('conectado')
+    expect(llamadas.estado).toBe(2)
+    await avanzar(30000)
+    expect(llamadas.estado).toBe(2)
+  })
+})
+
+describe('detalle del panel tras un corte (AC-75, AC-81)', () => {
+  const detalles = (fn: ReturnType<typeof simularApi>['fn']) => fn.mock.calls.filter((c) => c[0].includes('/ubicaciones/niveles/7')).length
+  function usePanel() {
+    const v = useVivo()
+    useNivelDetalle(7)
+    return v
+  }
+
+  it('al reconectar se vuelve a pedir el detalle abierto', async () => {
+    const f1 = flujo()
+    const f2 = flujo()
+    const { fn } = simularApi([() => f1.respuesta, () => f2.respuesta])
+    const { Envoltorio } = envoltorio()
+    const { result } = renderHook(usePanel, { wrapper: Envoltorio })
+    await avanzar(0)
+    f1.cerrar()
+    await avanzar(0)
+    const antes = detalles(fn)
+    await avanzar(1000)
+    expect(result.current.c).toBe('conectado')
+    expect(detalles(fn)).toBe(antes + 1)
+    await avanzar(30000)
+    expect(detalles(fn)).toBe(antes + 1)
+  })
+
+  it('con el SSE caído el detalle se refresca con cada sondeo', async () => {
+    const { fn } = simularApi([falla])
+    const { Envoltorio } = envoltorio()
+    renderHook(usePanel, { wrapper: Envoltorio })
+    await avanzar(0)
+    const antes = detalles(fn)
+    // El margen cubre el aviso de la respuesta al componente, que llega justo después del sondeo.
+    await avanzar(INTERVALO_RESPALDO_MS + 100)
+    expect(detalles(fn)).toBe(antes + 1)
+    await avanzar(INTERVALO_RESPALDO_MS)
+    expect(detalles(fn)).toBe(antes + 2)
+  })
+
+  it('si la primera conexión tarda, el estado ya cargado se vuelve a pedir al conectar', async () => {
+    const f = flujo()
+    const { llamadas } = simularApi([() => new Promise<Response>((r) => setTimeout(() => r(f.respuesta), 2000))])
+    const { Envoltorio } = envoltorio()
+    renderHook(useVivo, { wrapper: Envoltorio })
+    await avanzar(0)
+    expect(llamadas.estado).toBe(1)
+    await avanzar(2000)
     expect(llamadas.estado).toBe(2)
     await avanzar(30000)
     expect(llamadas.estado).toBe(2)

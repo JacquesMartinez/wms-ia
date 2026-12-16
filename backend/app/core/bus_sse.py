@@ -8,8 +8,8 @@ una vez y se resincroniza (AC-63), así que no se pierde información ni crece l
 
 IMPORTANTE: el bus es POR PROCESO (memoria local). Hoy hay un solo proceso uvicorn
 (`--workers 1`); con varios workers o réplicas un cliente solo vería los eventos publicados en
-su mismo proceso y habría que pasar a Redis/NOTIFY de PostgreSQL. Mientras tanto el polling de
-respaldo de 3 s del frontend (P-21) cubre ese caso.
+su mismo proceso y habría que pasar a Redis/NOTIFY de PostgreSQL. El polling de respaldo del
+frontend (P-21) NO cubre ese caso: está apagado mientras el SSE siga conectado.
 """
 
 import asyncio

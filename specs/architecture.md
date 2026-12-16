@@ -89,7 +89,8 @@ solo el nivel.
 Los `niveles` se bloquean con `FOR NO KEY UPDATE` (`with_for_update(key_share=True)`), no con `FOR
 UPDATE`: insertar en `inventario` toma un `FOR KEY SHARE` del nivel por la FK, y con `FOR UPDATE` dos
 entradas simultáneas al mismo nivel se interbloquean. `FOR NO KEY UPDATE` choca consigo mismo, así que
-la capacidad (RN-03) se sigue comprobando de una en una.
+la capacidad (RN-03) se sigue comprobando de una en una. Excepción: eliminar un nivel usa `FOR UPDATE`
+desde el principio, porque el `DELETE` lo exige y subir de un bloqueo a otro también interbloquea.
 
 ## 3. Flujos de IA
 

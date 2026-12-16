@@ -7,7 +7,7 @@ import {
   COLOR_SELECCION, COLOR_SIN_DATO, COLOR_SUGERENCIA, COLOR_TABLA, COLORES_ZONA,
 } from './colores'
 import {
-  cajaDeCarga, puertaEntrada, type EscenaGeometria, type InstanciaEstructura, type InstanciaNivel, type Vec3,
+  cajaDeCarga, esArrastre, puertaEntrada, type EscenaGeometria, type InstanciaEstructura, type InstanciaNivel, type Vec3,
 } from './geometria'
 import type { EstadoAlmacen, Etiquetas, Layout, NivelSugerido, PuntoRuta } from './types'
 
@@ -87,6 +87,7 @@ function Niveles({ niveles, estado, onSeleccionar, onHover }: PropsNiveles) {
       ref={ref}
       args={[undefined, undefined, niveles.length]}
       onClick={(e) => {
+        if (esArrastre(e.delta)) return
         const n = idDe(e)
         if (!n) return
         e.stopPropagation()

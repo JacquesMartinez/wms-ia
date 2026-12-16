@@ -20,12 +20,18 @@ export const INTERVALO_RESPALDO_MS = 3000
  * con SSE caído se consulta cada 3 s (AC-81). Es la única query del 3D con `refetchInterval`.
  */
 export function useEstadoAlmacen(conectado: boolean, habilitado = true) {
-  return useQuery({
+  const qc = useQueryClient()
+  const q = useQuery({
     queryKey: CLAVE_ESTADO,
     queryFn: () => apiFetch<EstadoAlmacen>('/almacen/estado'),
     refetchInterval: conectado ? false : INTERVALO_RESPALDO_MS,
     enabled: habilitado,
   })
+  // Sin SSE nadie avisa de qué niveles cambiaron: el detalle del panel se refresca con cada sondeo.
+  useEffect(() => {
+    if (!conectado && q.dataUpdatedAt > 0) void qc.invalidateQueries({ queryKey: CLAVE_NIVEL })
+  }, [qc, conectado, q.dataUpdatedAt])
+  return q
 }
 
 // --- GET /ubicaciones/niveles/{id} (backend/app/schemas/ubicaciones.py: NivelDetalle) ---

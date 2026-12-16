@@ -267,3 +267,11 @@ export function puertaEntrada(almacen: AlmacenLayout): { centro: Vec3; tamano: V
     ? { centro: [entrada.x, 0.03, entrada.z], tamano: [0.8, 0.06, Math.min(3, ancho)] }
     : { centro: [entrada.x, 0.03, entrada.z], tamano: [Math.min(3, largo), 0.06, 0.8] }
 }
+
+/** Píxeles que puede moverse el puntero entre pulsar y soltar para que siga siendo un clic. */
+export const TOLERANCIA_CLIC_PX = 4
+
+/** Girar la cámara también termina en un `click`: si el puntero se movió, no es una selección. */
+export function esArrastre(delta: number): boolean {
+  return delta > TOLERANCIA_CLIC_PX
+}

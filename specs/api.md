@@ -330,7 +330,8 @@ Precisiones del PR 14 (backend):
   reconecta y se resincroniza con un `GET /almacen/estado` (AC-63). No hay `id:` ni `Last-Event-ID`:
   no se reenvían eventos perdidos.
 - El bus es **por proceso** (memoria): hoy un solo proceso uvicorn. Con varios workers/réplicas
-  habría que pasar a Redis o `LISTEN/NOTIFY`; hasta entonces el polling de respaldo cubre el hueco.
+  habría que pasar a Redis o `LISTEN/NOTIFY`: el polling de respaldo no cubre ese caso, porque está
+  apagado mientras el SSE siga conectado.
 - El stream no retiene sesión ni conexión de BD mientras está abierto (verificado con más clientes
   SSE que el tamaño del pool).
 
