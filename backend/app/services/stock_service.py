@@ -64,11 +64,16 @@ def _con_ubicaciones(db: Session, productos: list[Producto]) -> list[StockProduc
     return _armar(productos, [tuple(f) for f in filas])
 
 
+def stock_de_producto(db: Session, producto: Producto) -> StockProductoOut:
+    """Total y ubicaciones de un producto ya cargado (lo usan la API y las herramientas MCP)."""
+    return _con_ubicaciones(db, [producto])[0]
+
+
 def stock_producto(db: Session, producto_id: int) -> StockProductoOut:
     producto = db.get(Producto, producto_id)
     if producto is None:
         raise HTTPException(status_code=404, detail=f"Producto {producto_id} no encontrado")
-    return _con_ubicaciones(db, [producto])[0]
+    return stock_de_producto(db, producto)
 
 
 def buscar(db: Session, q: str, limite: int) -> list[StockProductoOut]:
