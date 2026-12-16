@@ -1,5 +1,5 @@
 // Cliente HTTP único del frontend. Todas las llamadas a /api/v1 pasan por aquí.
-const BASE_URL = `${import.meta.env.VITE_API_URL ?? ''}/api/v1`
+export const BASE_URL = `${import.meta.env.VITE_API_URL ?? ''}/api/v1`
 
 export const CLAVE_TOKEN = 'wms_token'
 export const CLAVE_USUARIO = 'wms_usuario'

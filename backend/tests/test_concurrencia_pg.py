@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Iterator
 from decimal import Decimal
 from pathlib import Path
@@ -253,6 +254,42 @@ def test_entradas_de_productos_distintos_al_mismo_nivel_no_se_interbloquean(
     res = esc.en_paralelo([_entrada(a, n, 6), _entrada(b, n, 6)])
     assert sorted(s for s, _ in res) == [201, 400]  # ninguna aborta y RN-03 se respeta
     assert esc.cantidad(a, n) + esc.cantidad(b, n) == 6
+
+
+def test_eliminar_un_nivel_durante_una_entrada_no_se_interbloquea(
+    esc: Escenario, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La entrada inserta inventario y espera a que el DELETE esté bloqueado antes de seguir."""
+    n, p = esc.nivel(1), esc.producto("A")
+    insertado = threading.Event()
+    original = movimiento_service._asegurar_filas
+
+    def asegurar_y_esperar_bloqueo(*args: Any) -> None:
+        original(*args)
+        insertado.set()
+        for _ in range(100):
+            with esc.fabrica() as db:
+                if db.scalar(text("SELECT count(*) FROM pg_locks WHERE NOT granted")):
+                    return
+            time.sleep(0.05)
+
+    monkeypatch.setattr(movimiento_service, "_asegurar_filas", asegurar_y_esperar_bloqueo)
+    borrado: list[tuple[int, dict]] = []
+
+    def eliminar() -> None:
+        assert insertado.wait(timeout=30)
+        with TestClient(app, raise_server_exceptions=False) as cliente:
+            r = cliente.delete(
+                f"/api/v1/ubicaciones/niveles/{n}", headers={"Authorization": f"Bearer {esc.token}"}
+            )
+            borrado.append((r.status_code, r.json()))
+
+    hilo = threading.Thread(target=eliminar)
+    hilo.start()
+    ((estado, _),) = esc.en_paralelo([_entrada(p, n, 5)])
+    hilo.join(timeout=60)
+    assert estado == 201 and esc.cantidad(p, n) == 5
+    assert borrado[0][0] == 409 and "tiene movimientos" in borrado[0][1]["detail"]
 
 
 def test_dos_primeras_entradas_al_mismo_producto_y_nivel_se_suman(esc: Escenario) -> None:

@@ -250,7 +250,7 @@ def _verificar_capacidad(db: Session, nivel: Nivel, cap_kg: Decimal, cap_m3: Dec
 
 
 def actualizar_nivel(db: Session, nivel_id: int, datos: NivelUpdate) -> NivelOut:
-    nivel = _nivel(db, nivel_id, bloquear=True)  # FOR UPDATE: serializa con los movimientos
+    nivel = _nivel(db, nivel_id, bloquear=True)  # serializa con los movimientos
     cambios = _cambios(datos)
     if "capacidad_kg" in cambios or "capacidad_m3" in cambios:
         _verificar_capacidad(
@@ -275,7 +275,11 @@ def _tiene_stock(db: Session, nivel_id: int) -> bool:
 
 
 def eliminar_nivel(db: Session, nivel_id: int) -> None:
-    nivel = _nivel(db, nivel_id, bloquear=True)
+    # FOR UPDATE completo: el DELETE lo necesita igualmente. Pedirlo después de un bloqueo más débil
+    # se interbloquea con una entrada que ya insertó inventario en este nivel.
+    nivel = db.scalar(select(Nivel).where(Nivel.id == nivel_id).with_for_update())
+    if nivel is None:
+        raise HTTPException(status_code=404, detail=f"Nivel {nivel_id} no encontrado")
     mensaje = "El nivel tiene movimientos; desactívelo en su lugar"
     if _existe(db, select(Inventario.nivel_id).where(Inventario.nivel_id == nivel_id)):
         raise HTTPException(status_code=409, detail=mensaje)

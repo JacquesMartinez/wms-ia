@@ -11,6 +11,8 @@ import { UsuariosPage } from './pages/UsuariosPage'
 
 // Carga diferida: Recharts solo se descarga al abrir el Dashboard.
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })))
+// Carga diferida: three.js solo se descarga al abrir el almacén 3D (no va en el bundle inicial).
+const Almacen3DPage = lazy(() => import('./pages/Almacen3DPage').then((m) => ({ default: m.Almacen3DPage })))
 
 export default function App() {
   return (
@@ -26,6 +28,13 @@ export default function App() {
           <Route path="asistente" element={<AsistentePage />} />
           <Route element={<RutaProtegida permiso="movimientos" />}>
             <Route path="movimientos/nuevo" element={<RegistrarMovimientoPage />} />
+          </Route>
+          <Route element={<RutaProtegida permiso="almacen3d" />}>
+            <Route path="almacen/3d" element={(
+                <Suspense fallback={<p role="status" aria-busy="true" className="text-slate-500">Cargando el visor 3D…</p>}>
+                  <Almacen3DPage />
+                </Suspense>
+              )} />
           </Route>
           <Route element={<RutaProtegida permiso="revision3d" />}>
             <Route path="almacen/revision" element={<RevisionLayoutPage />} />

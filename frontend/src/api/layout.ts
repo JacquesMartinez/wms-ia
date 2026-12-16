@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, apiFetch } from './cliente'
+import type { Layout } from '../almacen3d/types'
 import type { Pagina } from './tipos'
 
 export type OrigenLayout = 'ia' | 'determinista' | 'manual'
@@ -14,13 +15,8 @@ export interface ProblemaLayout {
   zona_id: number | null
 }
 
-export interface LayoutJson {
-  version: number
-  almacen: { largo: number; ancho: number; alto: number; entrada: { x: number; z: number } }
-  zonas: unknown[]
-  pasillos: unknown[]
-  estantes: unknown[]
-}
+/** Documento del layout con todos sus elementos tipados (ver src/almacen3d/types.ts). */
+export type LayoutJson = Layout
 
 export interface LayoutOut {
   id: number
@@ -88,10 +84,12 @@ export function useBorrador() {
   })
 }
 
-export function useSincronizacion() {
+/** Solo el admin puede pedirla (a los demás roles el backend responde 403): pasar `habilitado = false`. */
+export function useSincronizacion(habilitado = true) {
   return useQuery({
     queryKey: [...CLAVE_LAYOUT, 'sincronizacion'],
     queryFn: () => apiFetch<Sincronizacion>('/almacen/layout/sincronizacion'),
+    enabled: habilitado,
   })
 }
 
