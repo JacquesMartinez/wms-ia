@@ -1,3 +1,5 @@
+![CI](https://github.com/JacquesMartinez/wms-ia/actions/workflows/ci.yml/badge.svg?branch=develop)
+
 # wms-ia
 WMS con IA generativa y multiagentes - Proyecto Final Tópicos Especiales II UTP
 
