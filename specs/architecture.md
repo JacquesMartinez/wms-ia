@@ -10,7 +10,7 @@ diagrama original en `docs/diagrams/arquitectura-original.mmd` (no se borra nunc
 |---|---|---|
 | **wms-web** | React 19 + Vite + TypeScript + Tailwind, React Router, TanStack Query, Recharts, three.js / @react-three/fiber / drei; servido por **nginx** | UI por rol, dashboard, reportes, chat, vista 3D. nginx sirve el build estático y hace **proxy de `/api/`** hacia wms-api (mismo origen, sin CORS). |
 | **wms-api** | Python 3.12, FastAPI, SQLAlchemy 2, Alembic, Pydantic v2, pyjwt, passlib[bcrypt], openpyxl, reportlab | API REST `/api/v1`, reglas de negocio, auth/roles, reportes, SSE, orquestación de IA. Un solo proceso uvicorn (1 worker). |
-| **Servidor MCP** | SDK `mcp` (FastMCP), paquete `backend/mcp_server` | Herramientas de **solo lectura** sobre la BD. Corre **dentro del proceso** de wms-api con transporte en memoria (ADR-03); también se puede lanzar por stdio (`python -m mcp_server`) para depurar con MCP Inspector. |
+| **Servidor MCP** | SDK `mcp` 2.x (`MCPServer`, antes `FastMCP`), paquete `backend/mcp_server` | Herramientas de **solo lectura** sobre la BD. Corre **dentro del proceso** de wms-api con transporte en memoria (ADR-03); también se puede lanzar por stdio (`python -m mcp_server`) para depurar con MCP Inspector. |
 | **Cliente LLM** | SDK `openai` apuntando a OpenRouter (`LLM_BASE_URL`, `LLM_MODEL`) | Único punto de acceso al LLM: `app/services/llm/cliente.py`. Con `LLM_PROVIDER=mock` usa un LLM simulado determinista (pruebas y CI, sin red). |
 | **OpenRouter** | Servicio externo | Inferencia del LLM (function calling). Solo recibe preguntas y resultados de herramientas; nunca credenciales de BD. |
 | **wms-db** | PostgreSQL 16 | Datos de negocio. Dos roles: `wms_app` (lectura/escritura, para la API) y `wms_lectura` (solo `SELECT`, para MCP). |
@@ -30,20 +30,22 @@ flowchart LR
 
 ```
 backend/app/
-  main.py          crea la app, registra routers con prefijo /api/v1, manejadores de error, lifespan (MCP)
-  core/            config (pydantic-settings, lee variables de entorno), seguridad (JWT, bcrypt), db (engines, sesiones)
-  deps.py          get_db, get_usuario_actual, require_roles(*roles), bloquear_escritura_consulta
+  main.py          crea la app, registra routers con prefijo /api/v1 y manejadores de error (sin lifespan)
+  core/            config (pydantic-settings), seguridad (JWT, bcrypt), db (engines, sesiones), errores,
+                   cantidades, eventos.py (publicador síncrono) y bus_sse.py (cola por cliente SSE)
+  deps/            auth.py: get_db, get_usuario_actual, require_roles(*roles), bloquear_escritura_consulta
   models/          SQLAlchemy 2 (Mapped[]), un archivo por entidad
-  schemas/         Pydantic v2: <Entidad>Create / Update / Out, layout.py
+  schemas/         Pydantic v2: <Entidad>Create / Update / Out, layout.py, ruta.py, estado.py
   routers/         delgados: validan entrada (schemas), aplican rol (deps), llaman a un servicio, devuelven Out
   services/        reglas de negocio y transacciones
-    movimiento_service.py   capacidad_service.py   ocupacion_service.py   alerta_service.py
-    reporte_service.py      sugerencia_service.py  asistente_ia.py        layout_service.py
-    ruta_service.py         eventos_service.py     configuracion_service.py
+    movimiento_service.py   capacidad_service.py   ocupacion_service.py   dashboard_service.py (alertas)
+    reportes_service.py     reportes_export.py     sugerencia_service.py  asistente_ia.py (chat)
+    consultas_ia.py         layout_service.py      layout_validacion.py   layout_generador.py
+    ruta_service.py         busqueda_service.py    estado_service.py      configuracion_service.py
+    stock_service.py        producto_service.py    ubicacion_service.py   almacen_service.py
     llm/cliente.py          llm/mock.py
 backend/mcp_server/
   server.py        instancia MCPServer (SDK mcp 2.x) y registra las 9 herramientas; db.py sesión de solo lectura
-  herramientas.py  funciones de solo lectura (reutilizan consultas de services/ en modo lectura)
   __main__.py      arranque por stdio para depuración
 ```
 
@@ -64,9 +66,9 @@ sequenceDiagram
     R->>D: get_usuario_actual (decodifica JWT, recarga usuario, activo?)
     D->>D: require_roles(admin, supervisor, operario) / guardia consulta
     R->>S: registrar(db, SalidaCreate, usuario)
-    S->>DB: BEGIN; SELECT inventario ... FOR UPDATE
+    S->>DB: BEGIN, SELECT inventario ... FOR UPDATE
     S->>S: RN-01 disponible >= cantidad (si no, 400)
-    S->>DB: UPDATE inventario; INSERT movimientos (usuario_id, fecha now())
+    S->>DB: UPDATE inventario, INSERT movimientos (usuario_id, fecha now())
     S->>DB: COMMIT
     S->>E: publicar("inventario", niveles) y "alerta_stock" si cruza el mínimo
     R-->>W: 201 MovimientoOut
@@ -148,7 +150,7 @@ sequenceDiagram
     S->>M: niveles_disponibles(producto, cantidad) y rotacion_producto(producto)
     S->>L: rankea candidatos y justifica (JSON estricto)
     L-->>S: [{nivel_id, justificacion}]
-    S->>S: descarta nivel_id fuera de candidatos; si falla el LLM, ranking determinista
+    S->>S: descarta nivel_id fuera de candidatos, y si falla el LLM usa el ranking determinista
     S->>S: INSERT sugerencias_ubicacion (pendiente). Sin cambios de stock
     S-->>W: 201 propuestas (o [] + "No hay ubicaciones...")
     Note over W: El usuario revisa (también resaltadas en 3D)
@@ -161,6 +163,12 @@ sequenceDiagram
 
 Desenlace (P-25): `ia_consultas.resultado_sugerencia` pasa de `pendiente` a `aceptada` (al
 confirmar) o `ignorada` (al ignorar), en la misma transacción que `sugerencias_ubicacion.estado`.
+
+Nota de implementación: `sugerencia_service` no abre una sesión MCP; llama directamente a
+`consultas_ia.py`, las mismas funciones que envuelven las herramientas `niveles_disponibles` y
+`rotacion_producto`, así que candidatos y ranking son idénticos a los del MCP. Solo `POST /ia/chat`
+pasa por una sesión MCP en memoria. Lo mismo vale para `estructura_almacen` en la propuesta del
+layout (3.3).
 
 Ranking determinista (respaldo y criterio que se pide al LLM): clase de rotación A -> niveles con
 menor `distancia_entrada_m` y más bajos; productos pesados -> niveles bajos; menor
@@ -221,7 +229,7 @@ invalida la query del estado: menos de 5 s (AC-48). nginx: `proxy_buffering off`
 `proxy_read_timeout 1h` en `/api/v1/almacen/eventos`.
 
 Reconexión: si la conexión se corta, el cliente reintenta con espera creciente (1 s, 2 s,
-5 s, máx. 30 s) y, al reconectar, pide **una sola vez** el estado completo (`GET /almacen/estado`)
+5 s, 10 s, máx. 30 s) y, al reconectar, pide **una sola vez** el estado completo (`GET /almacen/estado`)
 para recuperar los eventos perdidos (AC-63). El estado trae `layout_version`: si coincide con la
 versión dibujada solo se actualizan colores y contenido, sin reconstruir la escena (AC-75); si
 difiere se recarga el layout, igual que con `event: layout` (AC-76).
@@ -257,7 +265,8 @@ Proyecto Easypanel "wms"
   wms-db   PostgreSQL 16 (plantilla de Easypanel), volumen persistente, sin dominio público
   wms-api  App desde el repo (backend/Dockerfile): python:3.12-slim, usuario no root,
            entrypoint: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
-           healthcheck GET /api/v1/salud; sin dominio público
+           comprobación manual con GET /api/v1/salud (la imagen no declara healthcheck);
+           dominio opcional, solo para publicar /docs
   wms-web  App desde el repo (frontend/Dockerfile): build Vite -> nginx:alpine puerto 80,
            proxy /api/ -> http://<host interno de wms-api>:8000; dominio público con HTTPS
 ```
@@ -297,15 +306,15 @@ anterior.
 | Integración API | cada endpoint: caso feliz, 422, regla de negocio (400/409), 403 por rol | pytest + httpx `TestClient`, fixture `token(rol)` |
 | Permisos | recorrido exhaustivo de la matriz rol x endpoint (AC-05) | `tests/test_permisos.py` parametrizado desde una tabla única |
 | MCP | listar herramientas = conjunto de api.md, sin parámetros SQL, cada herramienta contra la BD de prueba | `tests/test_mcp_server.py` (transporte en memoria) |
-| IA | chat y sugerencias con `LLM_PROVIDER=mock`: se llamó la herramienta correcta, respuesta con datos reales, sin datos inventados, error 503 simulado | `tests/test_ia.py` |
-| Consistencia | `inventario` = suma de movimientos tras secuencias aleatorias | `tests/test_inventario_consistencia.py` |
+| IA | chat y sugerencias con `LLM_PROVIDER=mock`: se llamó la herramienta correcta, respuesta con datos reales, sin datos inventados, error 503 simulado | `tests/test_asistente_ia.py`, `tests/test_sugerencia.py` |
+| Concurrencia | RN-01, RN-03, RN-12, trigger de inmutabilidad y bloqueos sobre el esquema de `alembic upgrade head` | `tests/test_concurrencia_pg.py` (PostgreSQL, `TEST_PG_URL`) |
 | Frontend | páginas por rol, mensajes de error, visor 3D monta un mesh por nivel del layout de prueba, mapeo de colores | Vitest + Testing Library |
 | Rendimiento (manual, antes de la demo) | AC-29, AC-33, AC-44, AC-48, AC-49 con `seed --volumen` | scripts + cronómetro / DevTools |
 
 Limitaciones conocidas de SQLite: no prueba el trigger de inmutabilidad, `FOR UPDATE`, el índice
-trigram ni el rol de solo lectura. Mitigación (Should): job de CI opcional con un servicio
-PostgreSQL 16 que corre `tests/` marcados `@pytest.mark.postgres`. Meta de cobertura: > 70 % en
-`services/`. CI siempre con `LLM_PROVIDER=mock` y sin secretos.
+trigram ni el rol de solo lectura. Mitigación: el CI levanta un servicio PostgreSQL 16 y
+`tests/test_concurrencia_pg.py` corre ahí (se salta si falta `TEST_PG_URL`). Plan completo en
+`specs/plan-pruebas.md`. CI siempre con `LLM_PROVIDER=mock` y sin secretos.
 
 ## 7. Decisiones de arquitectura (mini-ADR)
 
@@ -472,15 +481,29 @@ PostgreSQL 16 que corre `tests/` marcados `@pytest.mark.postgres`. Meta de cober
 
 ## 8. Cambios respecto a la arquitectura original
 
-La arquitectura original es la de este documento y `docs/diagrams/arquitectura-original.mmd`
-(2026-12-14). Aún no hay cambios sobre algo implementado: las decisiones P-01 a P-18 del director
-(2026-12-14) y ADR-15 (estados esperados del 3D como 200) se incorporaron antes de escribir código
-y no alteran los componentes del diagrama original. Cada cambio futuro se registra aquí con fecha, motivo, impacto y
-el nuevo diagrama en `docs/diagrams/arquitectura-final.mmd`, sin borrar el original.
+La arquitectura original es la del diseño del 2026-12-14 (`docs/diagrams/arquitectura-original.mmd`, que
+no se borra). Lo que quedó construido al 2026-12-16, comprobado contra el código, está en
+`docs/diagrams/arquitectura-final.mmd`. Los componentes del diagrama original se mantuvieron
+(nginx, API con MCP en proceso, SSE, OpenRouter, PostgreSQL); la tabla recoge los cambios de diseño
+y las diferencias de implementación, en orden cronológico. Las filas hasta la del layout 3D son
+decisiones tomadas antes de escribir el código afectado; las siguientes corrigen esta spec para que
+describa el código real.
 
-Las decisiones P-19 a P-25 (2026-12-15) cambian el diseño, pero ninguna afecta código ya
-implementado (solo existen `/salud` y `/health`); no cambian los componentes del diagrama
-original, así que no hace falta `arquitectura-final.mmd` todavía.
+Resumen de lo que añade el diagrama final respecto al original:
+
+- **CI** (GitHub Actions): job `backend` (ruff y pytest en paralelo con un servicio PostgreSQL 16),
+  job `frontend` (oxlint, Vitest y build) y el check `tests` que exige la regla de `main`.
+- **nginx** con tres reglas: `/api/` (120 s), `/api/v1/almacen/layout/propuesta` (300 s) y
+  `/api/v1/almacen/eventos` (sin búfer, 1 h); resuelve `API_UPSTREAM` cada 10 s para no dar 502
+  cuando se recrea la API; `index.html` nunca se cachea.
+- **Bus SSE** en `core/eventos.py` y `core/bus_sse.py` en lugar de un `eventos_service`; un
+  solo worker de uvicorn, con `--timeout-graceful-shutdown 5` para cerrar los streams al apagar.
+- **MCP**: SDK `mcp` 2.x (`MCPServer`), sin `lifespan`, una sesión en memoria por consulta de chat.
+  Las sugerencias y la propuesta de layout reutilizan las mismas funciones de `consultas_ia.py`, pero
+  sin sesión MCP. El rol `wms_lectura` es opcional: sin `MCP_DATABASE_URL` se usa `DATABASE_URL` con
+  transacciones `READ ONLY`.
+- **Proveedor de LLM** `ollama` además de `openrouter` y `mock`.
+- **Respaldos deterministas** sin LLM: ranking de sugerencias y generador de layout en grilla.
 
 | Fecha | Cambio | Motivo | Impacto |
 |---|---|---|---|
@@ -490,9 +513,19 @@ original, así que no hace falta `arquitectura-final.mmd` todavía.
 | 2026-12-15 | `GET /almacen/layout/{id}` reemplaza `/almacen/layout/versiones/{id}` | P-23 (HU-40) | api.md |
 | 2026-12-15 | Sugerencia ignorable: `/ia/sugerencias/{id}/ignorar` reemplaza `/descartar`, estado `ignorada`, `ia_consultas.resultado_sugerencia` | P-25 (HU-22) | data-model.md, api.md, RN-07 |
 | 2026-12-16 | Precisiones del layout 3D (PR 13, sin código previo del layout): ítem de error/advertencia `ProblemaLayout` con `pasillo_id` y `zona_id` además de `nivel_id`/`estante_id`; normalización de los campos registrados del `Layout` desde la BD al proponer, editar y publicar; el `PUT` del borrador guarda con `valido = false` en vez de 422 por RN-10; `estructura_hash` se recalcula al editar y publicar; el LLM devuelve solo posiciones y el backend ensambla el layout; generador determinista en grilla que reemplaza `seed.geometria_demo()`; el seed publica el layout inicial | Dejar `specs/almacen-3d.md` implementable sin ambigüedades (#35, #36, #38, #41, #45); los endpoints de api.md no cambian | api.md (error 422 de layout y nota de la sección Almacén 3D), data-model.md (`modelos_3d.errores`, `version`, `estructura_hash`, datos semilla), `seed.py` en el PR 13; no cambia los componentes del diagrama original |
+| 2026-12-16 | Interbloqueo entre dos entradas simultáneas de productos distintos al mismo nivel: los `niveles` se bloquean con `FOR NO KEY UPDATE`; eliminar un nivel usa `FOR UPDATE` desde el principio | Lo descubrió la primera ejecución del CI en PostgreSQL (commits `4c7a4e5` y `0241691`) | Sección 2 (orden de bloqueo), `movimiento_service`, `ubicacion_service`, `tests/test_concurrencia_pg.py` |
+| 2026-12-16 | SDK `mcp` 2.x: `MCPServer` en lugar de `FastMCP`, sesión en memoria por consulta y sin `lifespan` (ADR-03) | La versión instalada (2.x) cambió la API respecto a la prevista en el diseño inicial | `mcp_server/server.py`, `asistente_ia.py`; sección 1 y 2 corregidas |
+| 2026-12-16 | El MCP solo lo usa el chat; las sugerencias y la propuesta de layout llaman a `consultas_ia.py` | Diferencia de implementación (PR 12 y 13): se reutilizan las mismas consultas que las herramientas, sin pasar por el protocolo | Sección 3.2 y 3.3: nota de implementación |
+| 2026-12-16 | `eventos_service` se implementó como `core/eventos.py` + `core/bus_sse.py`, y `alerta_service` como funciones de `dashboard_service` | Diferencia de implementación; el bus es por proceso (un worker) | Sección 2 corregida; ADR-05 sin cambios |
+| 2026-12-16 | CI en GitHub Actions con PostgreSQL 16 de servicio y check `tests` obligatorio en `main`; `ruff check` y `oxlint` en el CI | La regla de `main` exigía un check que no existía | `.github/workflows/ci.yml`; `specs/plan-pruebas.md`; sección 6 |
+| 2026-12-16 | nginx: reglas de 300 s para la propuesta de layout y de SSE sin búfer, `index.html` sin caché y resolución de `API_UPSTREAM` cada 10 s | Propuesta de layout de ~60 s por intento; SSE; evitar el 502 al recrear la API | `frontend/nginx/default.conf.template` |
+| 2026-12-16 | `rotacion_producto` (ABC) suma unidades salidas, no cuenta movimientos | Decisión del director (P-16) | api.md, `consultas_ia.py` |
+| 2026-12-16 | Reconexión del SSE con esperas de 1, 2, 5, 10 y 30 s (la spec decía 1, 2, 5 y 30) | La implementación añadió el escalón de 10 s | Sección 3.4 corregida |
 
 ## 9. Pendiente
 
-- `specs/almacen-3d.md` quedó completo el 2026-12-16 (esquema, validación, hash, generación,
-  ciclo de vida y seed). Queda para el PR 15 confirmar la definición de "franja libre desde la
-  entrada" de la ruta (propuesta en almacen-3d.md, sección 11).
+- Con más de un worker o réplica de wms-api el bus SSE (por proceso) deja de bastar: habría que
+  pasar a `LISTEN/NOTIFY` de PostgreSQL o Redis (ADR-05).
+- Sin `HEALTHCHECK` en el Dockerfile ni en `docker-compose.yml`: el sondeo de `GET /api/v1/salud` queda
+  para la configuración de Easypanel.
+- Duración máxima de un stream SSE (S2 de la revisión del PR #66) sin resolver.
