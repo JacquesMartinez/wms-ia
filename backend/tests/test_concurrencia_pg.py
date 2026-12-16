@@ -13,6 +13,7 @@ import threading
 from collections.abc import Iterator
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -33,6 +34,7 @@ from app.models.producto import Producto
 from app.models.sugerencia import SugerenciaUbicacion
 from app.models.usuario import Usuario
 from app.models.zona import Zona
+from app.services import movimiento_service
 
 PG_URL = os.environ.get("TEST_PG_URL")
 pytestmark = pytest.mark.skipif(not PG_URL, reason="define TEST_PG_URL para probar en PostgreSQL")
@@ -228,6 +230,28 @@ def test_dos_entradas_de_productos_distintos_no_superan_juntas_la_capacidad(
     res = esc.en_paralelo([_entrada(a, n, 6), _entrada(b, n, 6)])
     assert sorted(s for s, _ in res) == [201, 400]
     assert "Capacidad excedida" in next(c["detail"] for s, c in res if s == 400)
+    assert esc.cantidad(a, n) + esc.cantidad(b, n) == 6
+
+
+def test_entradas_de_productos_distintos_al_mismo_nivel_no_se_interbloquean(
+    esc: Escenario, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Insertar inventario deja un FOR KEY SHARE en el nivel: bloquearlo después no debe chocar.
+
+    La barrera obliga a que las dos transacciones ya hayan insertado antes de bloquear el nivel.
+    """
+    original = movimiento_service._asegurar_filas
+    barrera = threading.Barrier(2)
+
+    def asegurar_y_esperar(*args: Any) -> None:
+        original(*args)
+        barrera.wait(timeout=10)
+
+    monkeypatch.setattr(movimiento_service, "_asegurar_filas", asegurar_y_esperar)
+    n = esc.nivel(1, capacidad_kg=10)
+    a, b = esc.producto("A", peso_kg=1), esc.producto("B", peso_kg=1)
+    res = esc.en_paralelo([_entrada(a, n, 6), _entrada(b, n, 6)])
+    assert sorted(s for s, _ in res) == [201, 400]  # ninguna aborta y RN-03 se respeta
     assert esc.cantidad(a, n) + esc.cantidad(b, n) == 6
 
 

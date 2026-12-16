@@ -94,11 +94,13 @@ def _bloquear_inventario(
 
 
 def _bloquear_niveles(db: Session, nivel_ids: list[int]) -> dict[int, Nivel]:
+    """FOR NO KEY UPDATE: serializa RN-03 sin chocar con el FOR KEY SHARE que la FK de
+    `inventario` deja en el nivel al insertar (con FOR UPDATE, dos entradas se interbloquean)."""
     filas = db.scalars(
         select(Nivel)
         .where(Nivel.id.in_(nivel_ids))
         .order_by(Nivel.id)
-        .with_for_update()
+        .with_for_update(key_share=True)
         .execution_options(**ACTUALIZAR)
     )
     return {nivel.id: nivel for nivel in filas}

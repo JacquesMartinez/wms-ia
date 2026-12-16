@@ -122,7 +122,7 @@ y las sugerencias de ubicación.
 **Dónde se valida.**
 - `app/services/capacidad_service.py`, `verificar_capacidad(db, nivel_id, producto, cantidad)`,
   llamada por `movimiento_service` dentro de la misma transacción, con el nivel destino bloqueado
-  (`SELECT ... FOR UPDATE` sobre `niveles`) para que dos entradas simultáneas no superen juntas la
+  (`SELECT ... FOR NO KEY UPDATE` sobre `niveles`) para que dos entradas simultáneas no superen juntas la
   capacidad. Antes se bloquea la fila del producto (`FOR UPDATE` si el movimiento cambia el stock
   total: ENTRADA, SALIDA, AJUSTE; `FOR SHARE` en TRASLADO), con el orden global producto ->
   inventario -> niveles.
