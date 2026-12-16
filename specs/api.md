@@ -264,6 +264,14 @@ publicado (no forma parte del `estructura_hash`, P-22).
 | POST | `/ia/sugerencias/{id}/confirmar` | A S O | `{nivel_id}` (uno de los propuestos) | `201 MovimientoOut` (ENTRADA, o TRASLADO si la sugerencia tiene origen; `usuario_id` = quien confirma, AC-36) | 403 C; 404; 409 ya confirmada/ignorada; 422 nivel no propuesto; 400 RN-01/RN-03 al confirmar |
 | POST | `/ia/sugerencias/{id}/ignorar` | A S O | (sin cuerpo) | `200 SugerenciaOut (estado "ignorada")`; no crea movimientos ni toca inventario (HU-22, P-25) | 403 C; 404; 409 `"La sugerencia ya fue confirmada o ignorada"` |
 
+Detalles de la sugerencia (PR 12): `SugerenciaOut` incluye además `origen_nivel_id?` y `nivel_confirmado_id?`. Si se
+informa `origen_nivel_id`, ese nivel se excluye de los candidatos y al confirmar se crea un TRASLADO. Los candidatos y la
+clase ABC salen de las mismas funciones de solo lectura que las herramientas MCP `niveles_disponibles` y
+`rotacion_producto`; se toman todos los niveles donde cabe la cantidad, se rankean (RN-03) y los 5 mejores van al LLM
+(`temperature = 0`, respuesta JSON), que elige 3 con una justificación de una línea. Si el LLM falla, no responde, devuelve
+JSON inválido o niveles que no están entre los candidatos, `fuente = "determinista"` con los 3 primeros del ranking, justificación por plantilla y
+`ia_consultas.estado = "fallback"`. Con menos de 3 candidatos se devuelven todos.
+
 Resultado de la sugerencia (P-25): al crearla, `ia_consultas.resultado_sugerencia = "pendiente"`;
 `confirmar` lo pasa a `"aceptada"` e `ignorar` a `"ignorada"`, en la misma transacción que cambia
 `sugerencias_ubicacion.estado`. Una sugerencia que nadie resuelve queda `pendiente` (no hay

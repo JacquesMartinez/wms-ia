@@ -1,10 +1,12 @@
 import type { Rol } from '../api/tipos'
 
 // Refleja la matriz de specs/api.md y business-rules.md.
-export type Permiso = 'usuarios'
+export type Permiso = 'usuarios' | 'movimientos'
 
 const MATRIZ: Record<Permiso, readonly Rol[]> = {
   usuarios: ['admin'],
+  // RN-08: consulta no escribe; registrar movimientos es de admin, supervisor y operario.
+  movimientos: ['admin', 'supervisor', 'operario'],
 }
 
 export function puede(rol: Rol | undefined, permiso: Permiso): boolean {

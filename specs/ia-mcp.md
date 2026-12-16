@@ -76,8 +76,9 @@ Cuando la respuesta trae ubicaciones, devuelve también los `nivel_id` (botón "
 2. **LLM**: recibe los 5 candidatos y elige 3 con una justificación de una línea cada uno
    ("Producto de alta rotación; nivel 1 cerca del despacho; queda al 62 %"). Si el LLM falla, se
    muestran los 3 primeros del algoritmo (fallback).
-3. **Usuario**: elige una y pulsa Confirmar → `POST /movimientos` con `sugerido_por_ia=true`.
-   También puede Ignorar; `ia_consultas` registra si fue aceptada o ignorada.
+3. **Usuario**: elige una y pulsa Confirmar → `POST /ia/sugerencias/{id}/confirmar` (crea el movimiento con
+   `movimientos.sugerencia_id`; no existe `sugerido_por_ia`). También puede Ignorar (`/ignorar`);
+   `ia_consultas.resultado_sugerencia` registra aceptada o ignorada (decisión de las specs, P-25).
 
 Endpoint: `POST /api/v1/ia/sugerir-ubicacion {"producto_id", "cantidad"}`.
 

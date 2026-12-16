@@ -259,7 +259,12 @@ cuando un usuario con permiso de escritura confirma una de las propuestas se cre
   `ignorada` sin tocar inventario ni movimientos. `ia_consultas.resultado_sugerencia` registra el
   desenlace: `pendiente` al sugerir, `aceptada` al confirmar el movimiento, `ignorada` al ignorarla
   (misma transacción que el cambio de estado).
-- Sin niveles viables: respuesta 200 con `propuestas: []` y mensaje
+- Ranking determinista (ia-mcp.md sección 3): puntaje = 0,5 × afinidad ABC + 0,3 × espacio libre (1 − ocupación
+  resultante) + 0,2 × cercanía a ubicaciones del mismo producto (1 mismo nivel, 0,7 mismo estante, 0,4 mismo pasillo,
+  0,2 misma zona). Afinidad ABC: clase A = promedio de accesibilidad (nivel bajo) y cercanía a la entrada; clase C = su
+  complemento; B = 0,5. **Hasta el layout publicado (PR 13) no hay distancia a la entrada**: se sustituye por la
+  posición del nivel al ordenar por (zona, ruta), código más bajo = más cerca. Desempate: número de nivel, luego id.
+- Sin niveles viables: respuesta 201 (la creación de la sugerencia) con `propuestas: []` y mensaje
   `"No hay ubicaciones con capacidad suficiente para {cantidad} {unidad_medida}"`; nunca se inventa una
   (AC-37).
 

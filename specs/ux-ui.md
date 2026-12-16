@@ -1,4 +1,4 @@
-# UX/UI – pantallas Login, Dashboard, Usuarios y Asistente IA
+# UX/UI – pantallas Login, Dashboard, Usuarios, Asistente IA y Registrar movimiento
 
 Principios: operario de pie o con tablet, botones grandes (alto mínimo ~48 px), pocos clics,
 estados de carga, vacío y error en cada vista, mensajes del backend en español.
@@ -10,7 +10,7 @@ estados de carga, vacío y error en cada vista, mensajes del backend en español
 
 ## Rutas y menú
 - Sin sesión toda ruta redirige a `/login`. Rutas por rol según `src/auth/permissions.ts`; sin permiso se muestra "Acceso denegado" dentro del Layout.
-- Cabecera: nombre y rol del usuario, botón "Cerrar sesión". Enlaces "Dashboard" y "Asistente IA" (todos) y "Usuarios" (solo admin).
+- Cabecera: nombre y rol del usuario, botón "Cerrar sesión". Enlaces "Dashboard" y "Asistente IA" (todos), "Registrar movimiento" (admin, supervisor, operario; consulta ve Acceso denegado por URL) y "Usuarios" (solo admin).
 
 ## Usuarios (solo admin)
 - Tabla (usuario, nombre, rol, activo, creado), filtros por rol y estado, paginación de 10 con Anterior/Siguiente.
@@ -32,3 +32,10 @@ estados de carga, vacío y error en cada vista, mensajes del backend en español
 - Bajo cada respuesta: "Consulté: <herramientas>" (nombres sin repetir) y, si `nivel_ids` no está vacío, el botón "Ver en 3D".
 - "Ver en 3D" queda deshabilitado (title "Disponible cuando se publique el visor 3D") porque la ruta del visor aún no está definida; en el PR 14 pasará a navegar a la ruta 3D con `?niveles=6,20`.
 - Estados: "Consultando el inventario…" mientras espera; 503 "El asistente no está disponible en este momento, intenta de nuevo"; 429 muestra el mensaje del backend; 401 cierra la sesión como en el resto de la app.
+
+## Registrar movimiento (admin, supervisor, operario; ruta `/movimientos/nuevo`, HU-21..HU-22, AC-34..AC-37)
+- Tipo ENTRADA / SALIDA / TRASLADO (botones de 48 px), buscador de producto por nombre o SKU (`GET /productos?q=`, mínimo 2 caracteres), cantidad y selectores de ubicación con la ruta "Zona › Pasillo › Estante › Nivel". Destino: `GET /ubicaciones/niveles` (activos). Origen: ubicaciones con stock del producto (`GET /stock/productos/{id}`), con la cantidad disponible.
+- "Registrar" hace `POST /movimientos`; el error del backend (400 RN-01/RN-03, 422) se muestra tal cual; éxito: "Movimiento #N registrado".
+- "Sugerir con IA" (ENTRADA, y TRASLADO con origen elegido; requiere producto y cantidad): `POST /ia/sugerir-ubicacion`. Hasta 3 tarjetas con ruta, justificación y ocupación resultante, y una marca de `fuente` ("Sugerencia de la IA" o "Respaldo automático"). Confirmar llama a `/ia/sugerencias/{id}/confirmar` con ese `nivel_id` (RN-07: solo entonces se crea el movimiento); Ignorar llama a `/ignorar` y cierra las tarjetas. `propuestas` vacío muestra el `mensaje`; un 409 se muestra como "No se pudo confirmar: ...".
+- Estados: "La IA está buscando ubicaciones…", error y vacío. Tras registrar o confirmar se invalidan `['dashboard']` y `['stock']`.
+- Para el 3D (PR 14): el `id` de la sugerencia queda en `data-sugerencia-id` y los niveles en `data-nivel-id` de cada tarjeta.

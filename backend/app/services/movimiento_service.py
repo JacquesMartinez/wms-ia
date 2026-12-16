@@ -229,6 +229,12 @@ def _publicar(movimiento: Movimiento) -> None:
         )
 
 
+# Piezas que reutiliza `sugerencia_service.confirmar` (misma transacción, mismo orden de bloqueos).
+transaccion = _transaccion
+bloquear_producto = _bloquear_producto
+publicar = _publicar
+
+
 def crear(
     db: Session, datos: MovimientoCreate, usuario: Usuario, *, fecha: datetime | None = None
 ) -> Movimiento:

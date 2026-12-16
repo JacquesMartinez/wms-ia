@@ -145,8 +145,24 @@ def _ultima_llamada(mensajes: list[dict[str, Any]]) -> tuple[str, str]:
     return "", resultado["content"]
 
 
+def _elegir_ubicaciones(mensajes: list[dict[str, Any]]) -> Any:
+    """Sugerencia de ubicación: elige los 3 primeros candidatos recibidos (ya vienen rankeados)."""
+    contexto = json.loads(mensajes[-1]["content"])
+    elegidas = [
+        {
+            "nivel_id": c["nivel_id"],
+            "justificacion": f"Rotación {contexto['clase_rotacion']}; {c['ruta']}; "
+            f"queda al {c['ocupacion_resultante_pct']:.0f} %",
+        }
+        for c in contexto["candidatos"][:3]
+    ]
+    return _respuesta(json.dumps({"propuestas": elegidas}, ensure_ascii=False))
+
+
 def decidir(mensajes: list[dict[str, Any]]) -> Any:
     ultimo = mensajes[-1]
+    if str(mensajes[0].get("content", "")).startswith("Eres el asistente de ubicación"):
+        return _elegir_ubicaciones(mensajes)
     if ultimo["role"] == "tool":
         herramienta, contenido = _ultima_llamada(mensajes)
         datos = _datos(contenido)

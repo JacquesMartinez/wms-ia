@@ -229,10 +229,12 @@ def rotacion_producto(db: Session, producto_id: int) -> dict[str, Any]:
     }
 
 
-def niveles_disponibles(
-    db: Session, producto_id: int, cantidad: Decimal, limite: int = 10
-) -> list[dict[str, Any]]:
-    """Niveles activos donde cabe TODA la cantidad en kg y m³ (RN-03); solo propone, no mueve."""
+def candidatos_niveles(db: Session, producto_id: int, cantidad: Decimal) -> list[dict[str, Any]]:
+    """TODOS los niveles activos donde cabe la cantidad (RN-03), ordenados por número de nivel.
+
+    Fuente única de `niveles_disponibles` (MCP) y del ranking de `sugerencia_service`; cada fila
+    incluye además `numero` (número de nivel). Solo lectura.
+    """
     producto = db.get(Producto, producto_id)
     if cantidad <= 0:
         raise ValueError("La cantidad debe ser mayor que cero")
@@ -265,11 +267,19 @@ def niveles_disponibles(
                 "ocupacion_resultante_pct": _flt(pct),
                 # Requiere el layout publicado (PR de almacén 3D): hasta entonces es null.
                 "distancia_entrada_m": None,
-                "_numero": nivel.numero,
+                "numero": nivel.numero,
             }
         )
-    candidatos.sort(key=lambda c: (c["_numero"], c["ocupacion_resultante_pct"], c["nivel_id"]))
-    return [{k: v for k, v in c.items() if k != "_numero"} for c in candidatos[: _limite(limite)]]
+    candidatos.sort(key=lambda c: (c["numero"], c["ocupacion_resultante_pct"], c["nivel_id"]))
+    return candidatos
+
+
+def niveles_disponibles(
+    db: Session, producto_id: int, cantidad: Decimal, limite: int = 10
+) -> list[dict[str, Any]]:
+    """Niveles activos donde cabe TODA la cantidad en kg y m³ (RN-03); solo propone, no mueve."""
+    candidatos = candidatos_niveles(db, producto_id, cantidad)
+    return [{k: v for k, v in c.items() if k != "numero"} for c in candidatos[: _limite(limite)]]
 
 
 def estructura_almacen(db: Session) -> dict[str, Any]:
