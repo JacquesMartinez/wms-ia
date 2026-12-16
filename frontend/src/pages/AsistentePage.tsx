@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../api/cliente'
-import { MAX_HISTORIAL, MAX_PREGUNTA, useChat, type ChatOut, type MensajeHistorial } from '../api/ia'
+import { MAX_HISTORIAL, MAX_PREGUNTA, MAX_TEXTO_HISTORIAL, useChat, type ChatOut, type MensajeHistorial } from '../api/ia'
 
 const EJEMPLOS = [
   '¿Cuántos filtros de aceite quedan y en qué estante están?',
@@ -65,7 +65,7 @@ export function AsistentePage() {
   function enviar(pregunta: string) {
     const p = pregunta.trim()
     if (!p || p.length > MAX_PREGUNTA || chat.isPending) return
-    const historial: MensajeHistorial[] = turnos.slice(-MAX_HISTORIAL).map((t) => ({ rol: t.rol, texto: t.texto }))
+    const historial: MensajeHistorial[] = turnos.slice(-MAX_HISTORIAL).map((t) => ({ rol: t.rol, texto: t.texto.slice(0, MAX_TEXTO_HISTORIAL) }))
     setError(null)
     setTexto('')
     setTurnos((ts) => [...ts, { id: siguiente.current++, rol: 'usuario', texto: p }])

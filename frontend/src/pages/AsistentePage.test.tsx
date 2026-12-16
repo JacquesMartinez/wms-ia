@@ -66,6 +66,27 @@ describe('AsistentePage', () => {
     expect(cuerpo.historial).toHaveLength(10)
   })
 
+  it('recorta los textos del historial a 2000 caracteres o menos', async () => {
+    iniciarSesion(usuario('operario'))
+    const fn = responder(salida({ respuesta: 'x'.repeat(2500) }))
+    renderApp('/asistente')
+    await preguntar('a')
+    await screen.findByText('x'.repeat(2500))
+    await preguntar('b')
+    await waitFor(() => expect(llamadasChat(fn)).toHaveLength(2))
+    const cuerpo = JSON.parse((llamadasChat(fn)[1][1] as RequestInit).body as string) as { historial: { texto: string }[] }
+    expect(cuerpo.historial).toHaveLength(2)
+    expect(cuerpo.historial.every((m) => m.texto.length <= 2000)).toBe(true)
+  })
+
+  it('muestra el estado de carga mientras espera', async () => {
+    iniciarSesion(usuario('operario'))
+    mockFetch((url) => (url.includes('/ia/chat') ? new Promise<Response>(() => {}) : undefined))
+    renderApp('/asistente')
+    await preguntar('a')
+    expect(await screen.findByRole('status')).toHaveTextContent('Consultando el inventario…')
+  })
+
   it('Ver en 3D aparece con nivel_ids y no sin ellos', async () => {
     iniciarSesion(usuario('operario'))
     responder(salida())

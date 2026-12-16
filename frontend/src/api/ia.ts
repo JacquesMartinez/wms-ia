@@ -25,6 +25,8 @@ export interface ChatOut {
 
 export const MAX_PREGUNTA = 1000
 export const MAX_HISTORIAL = 10
+// backend/app/schemas/ia.py acepta max 2000 caracteres por turno del historial; margen de seguridad.
+export const MAX_TEXTO_HISTORIAL = 1900
 
 export function useChat() {
   return useMutation({
