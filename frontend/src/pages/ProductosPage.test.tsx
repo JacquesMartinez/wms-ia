@@ -108,6 +108,12 @@ describe('ProductosPage', () => {
     expect(f.mock.calls.some((c) => c[1]?.method)).toBe(false)
   })
 
+  it('muestra el peso con los 3 decimales que admite', async () => {
+    api([{ ...filtro, peso_kg: 0.004 }])
+    renderApp('/productos')
+    expect(await screen.findByText('0,004 kg')).toBeInTheDocument()
+  })
+
   it('filtra por texto, categoría y estado', async () => {
     const f = api()
     renderApp('/productos')

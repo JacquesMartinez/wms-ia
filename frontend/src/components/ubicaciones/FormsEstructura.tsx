@@ -103,10 +103,7 @@ export function FormNivel({ estante, nivel, onCerrar }: { estante: Estante; nive
   const [agregado, setAgregado] = useState<string | null>(null)
   const espacio = estante.largo_m * estante.fondo_m * Number(alto)
 
-  function enviar(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const boton = (e.nativeEvent as SubmitEvent).submitter
-    const seguir = boton instanceof HTMLButtonElement && boton.value === 'seguir'
+  function guardarNivel(seguir: boolean) {
     const medidas = { alto_m: Number(alto), capacidad_kg: Number(capKg), capacidad_m3: Number(capM3) }
     setAgregado(null)
     guardar.mutate(
@@ -119,6 +116,11 @@ export function FormNivel({ estante, nivel, onCerrar }: { estante: Estante; nive
         },
       },
     )
+  }
+
+  function enviar(e: FormEvent) {
+    e.preventDefault()
+    guardarNivel(false)
   }
 
   return (
@@ -148,7 +150,8 @@ export function FormNivel({ estante, nivel, onCerrar }: { estante: Estante; nive
           // Lo ya agregado no se deshace: "Cancelar" haría pensar que sí.
           textoCerrar={agregado ? 'Cerrar' : undefined}
           extra={!nivel && (
-            <button type="submit" value="seguir" className={botonSecundario} disabled={guardar.isPending}>
+            // No es submit: Enter activa el primer submit del formulario y debe ser "Guardar".
+            <button type="button" className={botonSecundario} disabled={guardar.isPending} onClick={(e) => e.currentTarget.form?.reportValidity() && guardarNivel(true)}>
               Guardar y agregar otro
             </button>
           )}

@@ -1,6 +1,6 @@
 import { Archive, ArchiveRestore, Pencil } from 'lucide-react'
 import type { Producto } from '../../api/productos'
-import { kg, num } from '../dashboard/utils'
+import { num } from '../dashboard/utils'
 import { botonIcono, botonSecundario, codigo, panel } from '../ui/estilos'
 
 const medida = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 4 })
@@ -22,7 +22,7 @@ function Fila({ p, onEditar, onCambiarEstado }: { p: Producto } & Acciones) {
       <td className="max-md:hidden">{p.categoria}</td>
       <td className="whitespace-nowrap tabular-nums max-xl:hidden">
         <p>{medida(p.largo_m)} × {medida(p.ancho_m)} × {medida(p.alto_m)} m</p>
-        <p className="text-sm text-tinta-tenue">{kg(p.peso_kg)}</p>
+        <p className="text-sm text-tinta-tenue">{num(p.peso_kg)} kg</p>
       </td>
       <td className="num">
         <p className={`text-lg font-semibold ${p.activo && p.bajo_minimo ? 'text-red-700' : ''}`}>{num(p.stock_total)}</p>

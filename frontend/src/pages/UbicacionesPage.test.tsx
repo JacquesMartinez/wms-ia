@@ -97,6 +97,12 @@ describe('UbicacionesPage', () => {
     renderApp('/ubicaciones')
     await screen.findByRole('table')
     pulsar('Agregar nivel al estante E1')
+    // Enter usa el primer submit del formulario: debe ser "Guardar".
+    expect(screen.getByRole('form').querySelector('[type=submit]')).toHaveTextContent(/^Guardar$/)
+    escribir('Peso máximo (kg)', '0')
+    pulsar('Guardar y agregar otro')
+    expect(enviados(f)).toEqual([]) // también valida
+    escribir('Peso máximo (kg)', '800')
     pulsar('Guardar y agregar otro')
     expect(await screen.findByText('Nivel 3 agregado.')).toBeInTheDocument()
     expect(screen.getByLabelText(/^Número/)).toHaveValue(4)
