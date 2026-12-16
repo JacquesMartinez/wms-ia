@@ -6,6 +6,7 @@ fallo del proveedor (red, timeout, 4xx/5xx, respuesta vacía) se traduce a `Erro
 
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -54,6 +55,14 @@ class RespuestaLLM:
                 for c in self.llamadas
             ]
         return mensaje
+
+
+def _sin_secretos(texto: str) -> str:
+    """Quita API keys del mensaje antes de registrarlo (ia_consultas nunca guarda secretos)."""
+    clave = get_settings().llm_api_key
+    if clave:
+        texto = texto.replace(clave, "[redactado]")
+    return re.sub(r"sk-[A-Za-z0-9_.\-]{6,}", "[redactado]", texto)
 
 
 def get_cliente() -> Any:
@@ -123,5 +132,6 @@ def completar(
     except ErrorLLM:
         raise
     except Exception as error:  # red, timeout, 4xx/5xx del proveedor
-        logger.warning("Fallo del LLM (%s): %s", type(error).__name__, error)
-        raise ErrorLLM(f"{type(error).__name__}: {error}"[:500]) from error
+        detalle = _sin_secretos(f"{type(error).__name__}: {error}")[:500]
+        logger.warning("Fallo del LLM: %s", detalle)
+        raise ErrorLLM(detalle) from error
