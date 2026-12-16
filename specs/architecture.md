@@ -484,9 +484,10 @@ original, así que no hace falta `arquitectura-final.mmd` todavía.
 | 2026-12-15 | Aviso exacto `"Layout desactualizado: genera uno nuevo"`; `estructura_hash` incluye zonas | P-22 (HU-37) | `/almacen/layout/sincronizacion` con `mensaje` |
 | 2026-12-15 | `GET /almacen/layout/{id}` reemplaza `/almacen/layout/versiones/{id}` | P-23 (HU-40) | api.md |
 | 2026-12-15 | Sugerencia ignorable: `/ia/sugerencias/{id}/ignorar` reemplaza `/descartar`, estado `ignorada`, `ia_consultas.resultado_sugerencia` | P-25 (HU-22) | data-model.md, api.md, RN-07 |
+| 2026-12-16 | Precisiones del layout 3D (PR 13, sin código previo del layout): ítem de error/advertencia `ProblemaLayout` con `pasillo_id` y `zona_id` además de `nivel_id`/`estante_id`; normalización de los campos registrados del `Layout` desde la BD al proponer, editar y publicar; el `PUT` del borrador guarda con `valido = false` en vez de 422 por RN-10; `estructura_hash` se recalcula al editar y publicar; el LLM devuelve solo posiciones y el backend ensambla el layout; generador determinista en grilla que reemplaza `seed.geometria_demo()`; el seed publica el layout inicial | Dejar `specs/almacen-3d.md` implementable sin ambigüedades (#35, #36, #38, #41, #45); los endpoints de api.md no cambian | api.md (error 422 de layout y nota de la sección Almacén 3D), data-model.md (`modelos_3d.errores`, `version`, `estructura_hash`, datos semilla), `seed.py` en el PR 13; no cambia los componentes del diagrama original |
 
 ## 9. Pendiente
 
-- `specs/almacen-3d.md` (esquema detallado del layout, validación RN-10, flujo de aprobación,
-  colores y ruta): P-13, P-14 y P-15 ya están resueltas, así que puede redactarse en la próxima
-  tarea del arquitecto.
+- `specs/almacen-3d.md` quedó completo el 2026-12-16 (esquema, validación, hash, generación,
+  ciclo de vida y seed). Queda para el PR 15 confirmar la definición de "franja libre desde la
+  entrada" de la ruta (propuesta en almacen-3d.md, sección 11).

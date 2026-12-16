@@ -456,14 +456,14 @@ se modifica.
 | columna | tipo | nulo | default | notas |
 |---|---|---|---|---|
 | id | integer | no | serial | PK |
-| version | integer | no | | UNIQUE; `max(version) + 1` al crear |
+| version | integer | no | | UNIQUE; `max(version) + 1` al crear el borrador (no cambia al editar ni al publicar; un borrador descartado libera su número) |
 | estado | varchar(10) | no | 'borrador' | CHECK `IN ('borrador','publicado','archivado')`; `archivado` es solo lectura y solo lo ve el admin; no se restaura (P-04) |
 | layout | json/jsonb | no | | esquema de la skill escena-3d-almacen (`app/schemas/layout.py`) |
 | valido | boolean | no | false | resultado de `validar_layout()` (RN-10) |
-| errores | json/jsonb | no | `[]` | errores RN-10 bloqueantes |
-| advertencias | json/jsonb | no | `[]` | reglas no bloqueantes (P-15) |
+| errores | json/jsonb | no | `[]` | errores RN-10 bloqueantes: lista de `ProblemaLayout {codigo, mensaje, nivel_id, estante_id, pasillo_id, zona_id}` (specs/almacen-3d.md, sección 4) |
+| advertencias | json/jsonb | no | `[]` | reglas no bloqueantes (P-15), mismo formato |
 | origen | varchar(12) | no | | CHECK `IN ('ia','determinista','manual')` |
-| estructura_hash | varchar(64) | no | | SHA-256 de la estructura al generar, sobre un JSON canónico (claves ordenadas, ids ascendentes): zonas (id, código), pasillos (id, zona, ancho), estantes (id, pasillo, medidas), niveles activos (id, estante, número, alto, capacidades), más medidas y entrada del almacén. **No** incluye inventario ni `configuracion` (AC-55, P-17, P-22). Si no coincide con el hash de la estructura actual, el admin ve `"Layout desactualizado: genera uno nuevo"` |
+| estructura_hash | varchar(64) | no | | SHA-256 de la estructura al generar, sobre un JSON canónico (claves ordenadas, ids ascendentes): zonas (id, código), pasillos (id, zona, ancho), estantes (id, pasillo, medidas), niveles activos (id, estante, número, alto, capacidades), más medidas y entrada del almacén. **No** incluye inventario ni `configuracion` (AC-55, P-17, P-22). Se calcula al proponer y se recalcula al editar el borrador y al publicar; forma canónica y algoritmo en specs/almacen-3d.md, sección 5. Si no coincide con el hash de la estructura actual, el admin ve `"Layout desactualizado: genera uno nuevo"` |
 | ia_consulta_id | integer | sí | | FK `ia_consultas.id` |
 | creado_por | integer | no | | FK `usuarios.id` |
 | creado_en | timestamptz | no | now() | |
@@ -525,9 +525,9 @@ borra lo existente. Un usuario demo que ya exista (p. ej. un `admin` creado a ma
 - **Estructura**: 3 zonas (A autopartes, B lubricantes/neumáticos/accesorios, C retail y
   herramientas), 2 pasillos por zona (`P1`, `P2`, 3 m), 3 estantes por pasillo (`E1..E3`, 3,5 × 1,0
   × 3,0 m) y 3 niveles por estante (alto 1 m): 3 / 6 / 18 / 54. Capacidad por nivel: A 1200 kg,
-  B 900 kg, C 600 kg, todas 3 m³. Las coordenadas no se guardan (no hay columnas): el seed las
-  fija en `geometria_demo()` para el layout futuro (zona = franja de 12,5 m desde x = 2; pasillos
-  en z = 5 y z = 15; estantes separados 0,5 m): todo dentro de los límites y sin solapes (RN-10).
+  B 900 kg, C 600 kg, todas 3 m³. Las coordenadas no se guardan en estas tablas (no hay
+  columnas): las calcula el generador determinista del layout (specs/almacen-3d.md, sección 6.4;
+  reemplaza a la geometría provisional `geometria_demo()`).
 - **60 productos** (SKU `AUT-`, `LUB-`, `NEU-`, `ACC-`, `HER-`, `RET-`) con unidad, dimensiones,
   peso y stock mínimo; 4 con `permite_decimales` (a granel por litro, kg o metro).
 - **~520 movimientos** de los últimos 30 días (ENTRADA, SALIDA y TRASLADO), creados con
@@ -541,8 +541,10 @@ borra lo existente. Un usuario demo que ya exista (p. ej. un `admin` creado a ma
   existe inactivo o con otros datos.
 - Reparto de ocupación (RN-11): 36 niveles verdes, 12 amarillos y 6 rojos; 8 productos quedan
   bajo su stock mínimo (RN-06). Los niveles rojos no se mueven tras la carga inicial.
-- **Layout publicado**: pendiente. La tabla de layouts llega en el PR 13; el seed lleva un
-  `TODO` y no la crea. Ahí se publicará el layout generado desde `geometria_demo()`.
+- **Layout publicado** (PR 13): al final, si no hay layout publicado ni borrador, el seed genera el
+  layout con el generador determinista y lo publica con las funciones de `layout_service`
+  (`version = 1`, `origen = determinista`, válido y sin advertencias, publicado por el admin demo);
+  si ya hay uno publicado no hace nada. Detalle en specs/almacen-3d.md, sección 8.
 - `--volumen [ESCALA]` añade, además del demo, datos de rendimiento: 5000 productos `VOL-xxxxx`,
   50 000 movimientos (`Seed volumen`) y ~1980 niveles en las zonas `V1..V3` (capacidad 2000 kg y
   6 m³), AC-29, AC-33, AC-44, AC-48 y AC-49. `ESCALA` multiplica esas cifras (por defecto 1; las
