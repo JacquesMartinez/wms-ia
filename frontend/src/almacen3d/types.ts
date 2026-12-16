@@ -102,3 +102,12 @@ export interface Etiquetas {
   pasillos: Record<number, string>
   estantes: Record<number, string>
 }
+
+/** Punto (x, z) de la ruta en metros; la altura la pone el visor. Solo vienen de GET /almacen/ruta. */
+export type PuntoRuta = readonly [number, number]
+
+/** Nivel sugerido por la IA con su número (1, 2, 3) igual al de la tarjeta (AC-46). */
+export interface NivelSugerido {
+  nivelId: number
+  orden: number
+}

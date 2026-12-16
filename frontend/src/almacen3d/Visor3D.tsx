@@ -2,8 +2,8 @@ import { Canvas } from '@react-three/fiber'
 import { Component, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { Camara } from './Camara'
 import { Escena } from './Escena'
-import { FOV, cajaDeNiveles, construirEscena, type InstanciaNivel } from './geometria'
-import type { EstadoAlmacen, Etiquetas, Layout } from './types'
+import { FOV, cajaConPuntos, cajaDeNiveles, construirEscena, type InstanciaNivel } from './geometria'
+import type { EstadoAlmacen, Etiquetas, Layout, NivelSugerido, PuntoRuta } from './types'
 
 export interface Visor3DProps {
   /** Layout publicado (o el borrador en la revisión): es lo único que se dibuja. */
@@ -12,6 +12,12 @@ export interface Visor3DProps {
   estado?: EstadoAlmacen | null
   /** Niveles resaltados (búsqueda, "Ver en 3D"): contorno pulsante y la cámara los encuadra. Pasar un arreglo estable (useMemo). */
   resaltados?: number[]
+  /** Niveles sugeridos por la IA (hasta 3), con estilo propio y número; distinto del resaltado de búsqueda. Arreglo estable. */
+  sugeridos?: readonly NivelSugerido[]
+  /** Nivel sugerido destacado (tarjeta señalada o nivel pulsado). */
+  enfocado?: number | null
+  /** Ruta a dibujar sobre el piso: solo los puntos que devuelve la API. Arreglo estable. */
+  ruta?: readonly PuntoRuta[] | null
   seleccionado?: number | null
   onSeleccionar?: (nivelId: number | null) => void
   etiquetas?: Etiquetas
@@ -20,6 +26,7 @@ export interface Visor3DProps {
 }
 
 const SIN_RESALTADOS: number[] = []
+const SIN_SUGERIDOS: readonly NivelSugerido[] = []
 
 /** Si el navegador no tiene WebGL, el visor muestra un aviso en lugar de romper la página. */
 class FronteraVisor extends Component<{ children: ReactNode }, { fallo: boolean }> {
@@ -38,7 +45,8 @@ class FronteraVisor extends Component<{ children: ReactNode }, { fallo: boolean 
 }
 
 function Visor3DBase({
-  layout, estado = null, resaltados = SIN_RESALTADOS, seleccionado = null, onSeleccionar, etiquetas, className = 'h-[70vh] min-h-[420px]',
+  layout, estado = null, resaltados = SIN_RESALTADOS, sugeridos = SIN_SUGERIDOS, enfocado = null, ruta = null, seleccionado = null,
+  onSeleccionar, etiquetas, className = 'h-[70vh] min-h-[420px]',
 }: Visor3DProps) {
   // La geometría depende solo del layout: un cambio de estado no la reconstruye.
   const geo = useMemo(() => construirEscena(layout), [layout])
@@ -47,8 +55,13 @@ function Visor3DBase({
   const [hover, setHover] = useState<InstanciaNivel | null>(null)
   const [contenedor, setContenedor] = useState<HTMLDivElement | null>(null)
 
-  const foco = useMemo(() => (verTodo ? null : cajaDeNiveles(geo.niveles, resaltados)), [geo.niveles, resaltados, verTodo])
-  const hayFoco = useMemo(() => cajaDeNiveles(geo.niveles, resaltados) !== null, [geo.niveles, resaltados])
+  // La cámara encuadra todo lo marcado: resaltados de búsqueda y sugerencias de la IA.
+  const marcados = useMemo(() => [...resaltados, ...sugeridos.map((s) => s.nivelId)], [resaltados, sugeridos])
+  const cajaMarcados = useMemo(() => cajaDeNiveles(geo.niveles, marcados), [geo.niveles, marcados])
+  // Con ruta, el encuadre incluye también su recorrido (de la entrada al nivel) para verla completa.
+  const cajaFoco = useMemo(() => (cajaMarcados ? cajaConPuntos(cajaMarcados, ruta) : null), [cajaMarcados, ruta])
+  const foco = verTodo ? null : cajaFoco
+  const hayFoco = cajaMarcados !== null
 
   const alSeleccionar = useCallback((id: number) => onSeleccionar?.(id), [onSeleccionar])
   const restablecer = () => {
@@ -80,6 +93,9 @@ function Visor3DBase({
             geo={geo}
             estado={estado}
             resaltados={resaltados}
+            sugeridos={sugeridos}
+            enfocado={enfocado}
+            ruta={ruta}
             seleccionado={seleccionado}
             etiquetas={etiquetas}
             onSeleccionar={alSeleccionar}
@@ -88,7 +104,7 @@ function Visor3DBase({
           <Camara almacen={layout.almacen} foco={foco} reinicio={reinicio} teclado={contenedor} />
         </Canvas>
       </FronteraVisor>
-      <div className="absolute right-3 top-3 flex flex-col items-end gap-2">
+      <div className="absolute right-3 top-3 z-40 flex flex-col items-end gap-2">
         <button type="button" onClick={restablecer} className="min-h-12 rounded-lg border border-slate-300 bg-white/95 px-4 font-medium shadow-sm">
           Restablecer vista
         </button>

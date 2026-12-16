@@ -31,4 +31,22 @@ describe('Visor3D', () => {
     render(<Visor3D layout={LAYOUT_PRUEBA} resaltados={[999]} />)
     expect(screen.queryByRole('button', { name: 'Ver todo el almacén' })).not.toBeInTheDocument()
   })
+
+  it('con sugerencias de la IA ofrece "Ver todo el almacén" y acepta la ruta sin romper', () => {
+    render(
+      <Visor3D
+        layout={LAYOUT_PRUEBA}
+        sugeridos={[{ nivelId: 6, orden: 1 }, { nivelId: 20, orden: 2 }]}
+        enfocado={20}
+        ruta={[[0, 12], [5, 12], [5, 10]]}
+      />,
+    )
+    expect(screen.getByTestId('canvas')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ver todo el almacén' })).toBeInTheDocument()
+  })
+
+  it('sugerencias que no existen en el layout no ofrecen encuadrarlas', () => {
+    render(<Visor3D layout={LAYOUT_PRUEBA} sugeridos={[{ nivelId: 999, orden: 1 }]} />)
+    expect(screen.queryByRole('button', { name: 'Ver todo el almacén' })).not.toBeInTheDocument()
+  })
 })

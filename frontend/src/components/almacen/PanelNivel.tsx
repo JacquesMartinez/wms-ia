@@ -12,10 +12,13 @@ function mensaje(e: unknown): string {
 interface Props {
   nivelId: number
   onCerrar: () => void
+  /** "Estoy aquí": usa este nivel como origen de la ruta (solo lectura, también para consulta). */
+  onEstoyAqui?: (nivelId: number, ruta: string | null) => void
+  esOrigen?: boolean
 }
 
 /** Detalle de un nivel (AC-47): ubicación, contenido, capacidad usada/total, % y últimos 5 movimientos. Solo lectura. */
-export function PanelNivel({ nivelId, onCerrar }: Props) {
+export function PanelNivel({ nivelId, onCerrar, onEstoyAqui, esOrigen = false }: Props) {
   const q = useNivelDetalle(nivelId)
   const d = q.data
   return (
@@ -26,6 +29,14 @@ export function PanelNivel({ nivelId, onCerrar }: Props) {
           Cerrar
         </button>
       </div>
+
+      {onEstoyAqui && (esOrigen ? (
+        <p className="rounded-lg border border-orange-300 bg-orange-50 p-3 font-medium text-orange-900">Este nivel es el origen de la ruta.</p>
+      ) : (
+        <button type="button" onClick={() => onEstoyAqui(nivelId, d?.nivel.ruta ?? null)} className="min-h-12 w-full rounded-lg bg-slate-800 px-4 font-medium text-white">
+          Estoy aquí
+        </button>
+      ))}
 
       {q.isPending && <p role="status" aria-busy="true" className="text-slate-500">Cargando detalle…</p>}
       {q.isError && (

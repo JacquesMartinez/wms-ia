@@ -1,7 +1,7 @@
 // Consultas del almacén 3D: estado de ocupación, detalle de un nivel y códigos para las etiquetas.
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo } from 'react'
-import type { EstadoAlmacen, Etiquetas } from '../almacen3d/types'
+import type { EstadoAlmacen, Etiquetas, PuntoRuta } from '../almacen3d/types'
 import { apiFetch } from './cliente'
 import type { MovimientoReciente, ColorOcupacion } from './dashboard'
 import { CLAVE_LAYOUT } from './layout'
@@ -92,4 +92,72 @@ export function useSincronizarVersionLayout(dibujada: number | null, vigente: nu
     if (vigente > dibujada) void qc.invalidateQueries({ queryKey: [...CLAVE_LAYOUT, 'publicado'] })
     else void qc.invalidateQueries({ queryKey: CLAVE_ESTADO })
   }, [qc, dibujada, vigente])
+}
+
+// --- GET /almacen/buscar?q= (AC-44): productos con su cantidad y los niveles donde están ---
+export interface NivelConStock {
+  nivel_id: number
+  estante_id: number
+  /** Texto legible "Zona A › Pasillo 2 › Estante 3 › Nivel 1". */
+  ruta: string
+  cantidad: number
+  /** El backend lo agrega (false = tiene stock pero el layout publicado no lo dibuja); el visor ya filtra por layout. */
+  en_layout?: boolean
+}
+
+export interface ResultadoBusqueda {
+  producto: { id: number; sku: string; nombre: string }
+  niveles: NivelConStock[]
+}
+
+export const CLAVE_BUSQUEDA = ['almacen-buscar'] as const
+/** Mínimo de caracteres para pedir la búsqueda (igual que el buscador de productos). */
+export const MIN_BUSQUEDA = 2
+
+export const totalDe = (r: ResultadoBusqueda): number => r.niveles.reduce((suma, n) => suma + n.cantidad, 0)
+
+function opcionesBusqueda(termino: string) {
+  return {
+    queryKey: [...CLAVE_BUSQUEDA, termino],
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      apiFetch<ResultadoBusqueda[]>(`/almacen/buscar?q=${encodeURIComponent(termino)}`, { signal }),
+  }
+}
+
+/** Búsqueda inmediata (Enter): reutiliza la caché si ya hay respuesta fresca para ese término. */
+export function buscarAhora(qc: QueryClient, q: string): Promise<ResultadoBusqueda[]> {
+  return qc.fetchQuery({ ...opcionesBusqueda(q.trim()), staleTime: 5000 })
+}
+
+/** La clave lleva el término: una respuesta vieja nunca reemplaza a la del término actual. */
+export function useBuscarEnAlmacen(q: string) {
+  const termino = q.trim()
+  return useQuery({ ...opcionesBusqueda(termino), enabled: termino.length >= MIN_BUSQUEDA })
+}
+
+// --- GET /almacen/ruta (AC-44, AC-67, AC-74): 200 con bandera, no errores ---
+export interface Ruta {
+  encontrada: boolean
+  motivo: 'ok' | 'sin_camino' | 'sin_layout'
+  puntos: PuntoRuta[]
+  longitud_m: number | null
+  mensaje: string | null
+}
+
+export const CLAVE_RUTA = ['almacen-ruta'] as const
+
+/**
+ * Ruta al nivel `nivelId` desde la entrada (`desdeNivelId` null) o desde otro nivel ("Estoy aquí").
+ * La versión del layout va en la clave: si el modelo cambia, la ruta se vuelve a calcular.
+ */
+export function useRutaAlmacen(nivelId: number | null, desdeNivelId: number | null, version: number | null) {
+  return useQuery({
+    queryKey: [...CLAVE_RUTA, version, nivelId, desdeNivelId],
+    queryFn: ({ signal }) => {
+      const p = new URLSearchParams({ nivel_id: String(nivelId) })
+      if (desdeNivelId !== null) p.set('desde_nivel_id', String(desdeNivelId))
+      return apiFetch<Ruta>(`/almacen/ruta?${p.toString()}`, { signal })
+    },
+    enabled: nivelId !== null && version !== null,
+  })
 }

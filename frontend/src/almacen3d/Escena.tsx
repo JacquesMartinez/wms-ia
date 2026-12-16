@@ -1,15 +1,15 @@
-import { Edges, Html } from '@react-three/drei'
+import { Edges, Html, Line } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { memo, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
-import { BufferAttribute, Color, Object3D, type Group, type InstancedMesh, type Material, type Mesh } from 'three'
+import { BufferAttribute, Color, Object3D, Vector3, type Group, type InstancedMesh, type Material, type Mesh } from 'three'
 import {
-  COLOR_ENTRADA, COLOR_OCUPACION, COLOR_PASILLO, COLOR_PISO, COLOR_POSTE, COLOR_RESALTADO, COLOR_SELECCION,
-  COLOR_SIN_DATO, COLOR_TABLA, COLORES_ZONA,
+  COLOR_ENTRADA, COLOR_OCUPACION, COLOR_PASILLO, COLOR_PISO, COLOR_POSTE, COLOR_RESALTADO, COLOR_RUTA, COLOR_RUTA_BORDE,
+  COLOR_SELECCION, COLOR_SIN_DATO, COLOR_SUGERENCIA, COLOR_TABLA, COLORES_ZONA,
 } from './colores'
 import {
   cajaDeCarga, puertaEntrada, type EscenaGeometria, type InstanciaEstructura, type InstanciaNivel, type Vec3,
 } from './geometria'
-import type { EstadoAlmacen, Etiquetas, Layout } from './types'
+import type { EstadoAlmacen, Etiquetas, Layout, NivelSugerido, PuntoRuta } from './types'
 
 const ayudante = new Object3D()
 
@@ -108,21 +108,95 @@ function Niveles({ niveles, estado, onSeleccionar, onHover }: PropsNiveles) {
   )
 }
 
-/** Caja translúcida alrededor de un nivel (resaltado de búsqueda o selección). */
-function Halo({ nivel, color, pulsa }: { nivel: InstanciaNivel; color: string; pulsa: boolean }) {
+interface PropsHalo {
+  nivel: InstanciaNivel
+  color: string
+  pulsa: boolean
+  /** Enfocado: más grande, más opaco y con borde grueso (tarjeta señalada o nivel sugerido pulsado). */
+  fuerte?: boolean
+}
+
+/** Caja translúcida alrededor de un nivel (resaltado de búsqueda, sugerencia o selección). */
+function Halo({ nivel, color, pulsa, fuerte = false }: PropsHalo) {
   const ref = useRef<Mesh>(null)
   const { centro, tamano } = cajaDeCarga(nivel)
-  const grande: Vec3 = [tamano[0] + 0.14, tamano[1] + 0.14, tamano[2] + 0.14]
+  const margen = fuerte ? 0.3 : 0.14
+  const grande: Vec3 = [tamano[0] + margen, tamano[1] + margen, tamano[2] + margen]
   useFrame(({ clock }) => {
     const mat = ref.current?.material as (Material & { opacity: number }) | undefined
-    if (mat) mat.opacity = pulsa ? 0.3 + 0.25 * (0.5 + 0.5 * Math.sin(clock.elapsedTime * 4)) : 0.3
+    if (!mat) return
+    // Enfocado: relleno casi transparente (el color de ocupación debe verse) y contorno grueso.
+    const base = fuerte ? 0.06 : 0.2
+    const onda = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 4)
+    mat.opacity = pulsa ? base + (fuerte ? 0.14 : 0.22) * onda : base
   })
   return (
-    <mesh ref={ref} position={centro as [number, number, number]} rotation={[0, nivel.rotacionY, 0]} scale={grande}>
+    // Sin prueba de profundidad: un nivel marcado se ve aunque otro nivel del estante lo tape.
+    <mesh ref={ref} position={centro as [number, number, number]} rotation={[0, nivel.rotacionY, 0]} scale={grande} renderOrder={5}>
       <boxGeometry args={[1, 1, 1]} />
-      <meshBasicMaterial color={color} transparent opacity={0.4} depthWrite={false} />
-      <Edges color={color} lineWidth={2} />
+      <meshBasicMaterial color={color} transparent opacity={0.4} depthWrite={false} depthTest={false} />
+      <Edges color={color} lineWidth={fuerte ? 4 : 2.5} depthTest={false} renderOrder={6} />
     </mesh>
+  )
+}
+
+/** Número de la sugerencia (1, 2, 3) sobre su nivel, igual al de la tarjeta. Sin oclusión: siempre se lee. */
+function Insignia({ nivel, orden, fuerte }: { nivel: InstanciaNivel; orden: number; fuerte: boolean }) {
+  return (
+    <Html position={[nivel.centro[0], nivel.caja.max[1] + 0.55, nivel.centro[2]]} center zIndexRange={[30, 10]} style={{ pointerEvents: 'none' }}>
+      <span
+        data-insignia={orden}
+        className={`flex items-center justify-center rounded-full border-2 border-white font-bold text-white shadow-md select-none ${
+          fuerte ? 'size-11 text-2xl ring-4 ring-slate-900' : 'size-9 text-xl'
+        }`}
+        style={{ backgroundColor: COLOR_SUGERENCIA }}
+      >
+        {orden}
+      </span>
+    </Html>
+  )
+}
+
+/** Altura de la ruta sobre el piso: por encima de zonas y pasillos para que no se funda con ellos. */
+const Y_RUTA = 0.12
+
+/** Ruta sobre el piso, solo con los puntos de la API; marca de inicio y de fin. */
+function RutaPiso({ puntos }: { puntos: readonly PuntoRuta[] }) {
+  const vectores = useMemo(() => puntos.map(([x, z]) => new Vector3(x, Y_RUTA, z)), [puntos])
+  if (vectores.length === 0) return null
+  const inicio = vectores[0]
+  const fin = vectores[vectores.length - 1]
+  return (
+    <group renderOrder={10}>
+      {vectores.length > 1 && (
+        <>
+          <Line points={vectores} color={COLOR_RUTA_BORDE} lineWidth={10} renderOrder={10} />
+          <Line points={vectores} color={COLOR_RUTA} lineWidth={5.5} renderOrder={11} />
+        </>
+      )}
+      <mesh position={[inicio.x, 0.2, inicio.z]}>
+        <sphereGeometry args={[0.4, 24, 16]} />
+        <meshBasicMaterial color={COLOR_RUTA_BORDE} />
+      </mesh>
+      <mesh position={[inicio.x, 0.2, inicio.z]}>
+        <sphereGeometry args={[0.28, 24, 16]} />
+        <meshBasicMaterial color="#ffffff" />
+      </mesh>
+      <mesh position={[fin.x, 1.0, fin.z]} rotation={[Math.PI, 0, 0]}>
+        <coneGeometry args={[0.45, 1.1, 24]} />
+        <meshBasicMaterial color={COLOR_RUTA} />
+      </mesh>
+      <Html position={[inicio.x, 0.9, inicio.z]} center zIndexRange={[25, 5]} style={{ pointerEvents: 'none' }}>
+        <span className="whitespace-nowrap rounded-md bg-slate-900 px-2 py-0.5 text-sm font-semibold text-white shadow select-none">Inicio</span>
+      </Html>
+      {vectores.length > 1 && (
+        <Html position={[fin.x, 2.0, fin.z]} center zIndexRange={[25, 5]} style={{ pointerEvents: 'none' }}>
+          <span className="whitespace-nowrap rounded-md px-2 py-0.5 text-sm font-semibold text-white shadow select-none" style={{ backgroundColor: COLOR_RUTA }}>
+            Destino
+          </span>
+        </Html>
+      )}
+    </group>
   )
 }
 
@@ -176,18 +250,24 @@ interface PropsEscena {
   geo: EscenaGeometria
   estado?: EstadoAlmacen | null
   resaltados: readonly number[]
+  sugeridos: readonly NivelSugerido[]
+  enfocado: number | null
+  ruta: readonly PuntoRuta[] | null
   seleccionado: number | null
   etiquetas?: Etiquetas
   onSeleccionar?: (nivelId: number) => void
   onHover: (nivel: InstanciaNivel | null) => void
 }
 
-function EscenaBase({ layout, geo, estado, resaltados, seleccionado, etiquetas, onSeleccionar, onHover }: PropsEscena) {
+function EscenaBase({ layout, geo, estado, resaltados, sugeridos, enfocado, ruta, seleccionado, etiquetas, onSeleccionar, onHover }: PropsEscena) {
   const { largo, ancho, alto } = layout.almacen
   const puerta = useMemo(() => puertaEntrada(layout.almacen), [layout.almacen])
   const porId = useMemo(() => new Map(geo.niveles.map((n) => [n.nivelId, n])), [geo.niveles])
   const marcados = resaltados.map((id) => porId.get(id)).filter((n): n is InstanciaNivel => n !== undefined)
   const elegido = seleccionado === null ? undefined : porId.get(seleccionado)
+  const marcadosIA = sugeridos
+    .map((s) => ({ nivel: porId.get(s.nivelId), orden: s.orden }))
+    .filter((s): s is { nivel: InstanciaNivel; orden: number } => s.nivel !== undefined)
   const grupoEstantes = useRef<Group>(null)
   const oclusores = useMemo(() => [grupoEstantes], [])
   // Con la oclusión cada rótulo lanza un rayo por cuadro: solo se rotulan los pasillos si son pocos.
@@ -253,7 +333,14 @@ function EscenaBase({ layout, geo, estado, resaltados, seleccionado, etiquetas, 
       {marcados.map((n) => (
         <Halo key={`r${n.nivelId}`} nivel={n} color={COLOR_RESALTADO} pulsa />
       ))}
+      {marcadosIA.map(({ nivel }) => (
+        <Halo key={`ia${nivel.nivelId}`} nivel={nivel} color={COLOR_SUGERENCIA} pulsa={nivel.nivelId === enfocado} fuerte={nivel.nivelId === enfocado} />
+      ))}
+      {marcadosIA.map(({ nivel, orden }) => (
+        <Insignia key={`n${nivel.nivelId}`} nivel={nivel} orden={orden} fuerte={nivel.nivelId === enfocado} />
+      ))}
       {elegido && <Halo key={`s${elegido.nivelId}`} nivel={elegido} color={COLOR_SELECCION} pulsa={false} />}
+      {ruta && ruta.length > 0 && <RutaPiso puntos={ruta} />}
 
       {geo.zonas.map((z) => (
         <Etiqueta key={`tz${z.id}`} posicion={[z.cx, 0.5, z.cz + z.dz / 2 + 1]} texto={`Zona ${z.codigo}`} grande />

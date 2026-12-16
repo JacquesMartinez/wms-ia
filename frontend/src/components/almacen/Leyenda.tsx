@@ -1,4 +1,4 @@
-import { COLOR_OCUPACION, COLOR_RESALTADO, COLOR_SIN_DATO } from '../../almacen3d/colores'
+import { COLOR_OCUPACION, COLOR_RESALTADO, COLOR_RUTA, COLOR_SIN_DATO, COLOR_SUGERENCIA } from '../../almacen3d/colores'
 
 const ITEMS = [
   { color: COLOR_OCUPACION.verde, texto: 'Menos de 70 %' },
@@ -8,7 +8,7 @@ const ITEMS = [
 ] as const
 
 /** Leyenda de colores de ocupación (RN-11); el contorno fucsia solo aparece si hay niveles resaltados. */
-export function Leyenda({ conResaltados }: { conResaltados: boolean }) {
+export function Leyenda({ conResaltados, conSugeridos = false, conRuta = false }: { conResaltados: boolean; conSugeridos?: boolean; conRuta?: boolean }) {
   return (
     <ul aria-label="Leyenda de ocupación" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-700">
       <li className="font-medium">Ocupación:</li>
@@ -22,6 +22,18 @@ export function Leyenda({ conResaltados }: { conResaltados: boolean }) {
         <li className="flex items-center gap-2">
           <span aria-hidden="true" className="size-4 rounded border-2" style={{ borderColor: COLOR_RESALTADO, backgroundColor: `${COLOR_RESALTADO}55` }} />
           Resaltado
+        </li>
+      )}
+      {conSugeridos && (
+        <li className="flex items-center gap-2">
+          <span aria-hidden="true" className="size-4 rounded border-2" style={{ borderColor: COLOR_SUGERENCIA, backgroundColor: `${COLOR_SUGERENCIA}55` }} />
+          Sugerido por la IA (1, 2, 3)
+        </li>
+      )}
+      {conRuta && (
+        <li className="flex items-center gap-2">
+          <span aria-hidden="true" className="h-1.5 w-5 rounded border border-slate-900" style={{ backgroundColor: COLOR_RUTA }} />
+          Ruta
         </li>
       )}
     </ul>
