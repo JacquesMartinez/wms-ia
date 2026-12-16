@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useGuardarUbicacion, type Estante, type Nivel, type Pasillo, type Zona } from '../../api/ubicaciones'
+import { diferencias } from '../comun/diferencias'
 import { mensajeError } from '../comun/mensajes'
 import { m3, num } from '../dashboard/utils'
 import { Aviso } from '../ui/Aviso'
@@ -18,7 +19,8 @@ export function FormZona({ zona, onCerrar }: { zona?: Zona; onCerrar: () => void
 
   function enviar(e: FormEvent) {
     e.preventDefault()
-    guardar.mutate({ id: zona?.id, datos: { codigo, nombre: nombre.trim(), descripcion: descripcion.trim() || null } }, { onSuccess: onCerrar })
+    const datos = { codigo, nombre: nombre.trim(), descripcion: descripcion.trim() || null }
+    guardar.mutate({ id: zona?.id, datos: zona ? diferencias<typeof datos>(zona, datos) : datos }, { onSuccess: onCerrar })
   }
 
   return (
@@ -42,7 +44,7 @@ export function FormPasillo({ zona, pasillo, onCerrar, onCreado }: { zona: Zona;
     e.preventDefault()
     const datos = { codigo, ancho_m: Number(ancho) }
     guardar.mutate(
-      { id: pasillo?.id, datos: pasillo ? datos : { zona_id: zona.id, ...datos } },
+      { id: pasillo?.id, datos: pasillo ? diferencias<typeof datos>(pasillo, datos) : { zona_id: zona.id, ...datos } },
       { onSuccess: (r) => { if (!pasillo) onCreado(r.id); onCerrar() } },
     )
   }
@@ -72,7 +74,7 @@ export function FormEstante({ pasillo, estante, onCerrar }: { pasillo: Pasillo; 
   function enviar(e: FormEvent) {
     e.preventDefault()
     const datos = { codigo, largo_m: Number(largo), fondo_m: Number(fondo), alto_m: Number(alto) }
-    guardar.mutate({ id: estante?.id, datos: estante ? datos : { pasillo_id: pasillo.id, ...datos } }, { onSuccess: onCerrar })
+    guardar.mutate({ id: estante?.id, datos: estante ? diferencias<typeof datos>(estante, datos) : { pasillo_id: pasillo.id, ...datos } }, { onSuccess: onCerrar })
   }
 
   return (
@@ -108,7 +110,7 @@ export function FormNivel({ estante, nivel, onCerrar }: { estante: Estante; nive
     const medidas = { alto_m: Number(alto), capacidad_kg: Number(capKg), capacidad_m3: Number(capM3) }
     setAgregado(null)
     guardar.mutate(
-      { id: nivel?.id, datos: nivel ? { ...medidas, activo } : { estante_id: estante.id, numero: Number(numero), ...medidas } },
+      { id: nivel?.id, datos: nivel ? diferencias<typeof medidas & { activo: boolean }>(nivel, { ...medidas, activo }) : { estante_id: estante.id, numero: Number(numero), ...medidas } },
       {
         onSuccess: () => {
           if (!seguir) return onCerrar()

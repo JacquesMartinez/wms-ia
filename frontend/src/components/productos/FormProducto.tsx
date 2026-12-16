@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useActualizarProducto, useCategorias, useCrearProducto, type Producto, type ProductoDatos } from '../../api/productos'
+import { diferencias } from '../comun/diferencias'
 import { mensajeError } from '../comun/mensajes'
 import { num } from '../dashboard/utils'
 import { CampoNumero, CampoTexto, PieFormulario } from '../ui/Formulario'
@@ -26,11 +27,6 @@ function iniciar(p: Producto | null) {
     stock_minimo: String(p?.stock_minimo ?? 0),
     permite_decimales: p?.permite_decimales ?? false,
   }
-}
-
-/** Solo lo que cambió: no pisa lo que otra persona haya editado mientras tanto. */
-function diferencias(p: Producto, d: ProductoDatos): Partial<ProductoDatos> {
-  return Object.fromEntries(Object.entries(d).filter(([k, v]) => p[k as keyof ProductoDatos] !== v))
 }
 
 export function FormProducto({ editando, onCerrar, onGuardado }: Props) {
@@ -61,7 +57,7 @@ export function FormProducto({ editando, onCerrar, onGuardado }: Props) {
     try {
       onGuardado(
         editando
-          ? await actualizar.mutateAsync({ id: editando.id, cambios: diferencias(editando, datos) })
+          ? await actualizar.mutateAsync({ id: editando.id, cambios: diferencias<ProductoDatos>(editando, datos) })
           : await crear.mutateAsync({ sku: sku.trim(), ...datos }),
       )
     } catch (err) {

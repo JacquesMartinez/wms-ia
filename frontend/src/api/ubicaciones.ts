@@ -54,7 +54,7 @@ export interface Zona {
   pasillos: Pasillo[]
 }
 
-/** Cuerpo de crear y editar por recurso. Al editar, el backend ignora los campos que no admite cambiar. */
+/** Campos por recurso: al crear van completos; al editar, solo los que cambiaron. */
 interface DatosPorRecurso {
   zonas: { codigo: string; nombre: string; descripcion: string | null }
   pasillos: { zona_id?: number; codigo: string; ancho_m: number }
@@ -111,7 +111,7 @@ export function useGuardarAlmacen() {
 export function useGuardarUbicacion<R extends Recurso>(recurso: R) {
   const invalidar = useInvalidarEstructura()
   return useMutation({
-    mutationFn: ({ id, datos }: { id?: number; datos: DatosPorRecurso[R] }) =>
+    mutationFn: ({ id, datos }: { id?: number; datos: Partial<DatosPorRecurso[R]> }) =>
       apiFetch<{ id: number }>(`/ubicaciones/${recurso}${id === undefined ? '' : `/${id}`}`, {
         method: id === undefined ? 'POST' : 'PATCH',
         body: JSON.stringify(datos),

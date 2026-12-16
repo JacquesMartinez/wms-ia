@@ -24,9 +24,16 @@ export function ProductosPage() {
   const [form, setForm] = useState<{ editando: Producto | null } | null>(null)
   const [aConfirmar, setAConfirmar] = useState<Producto | null>(null)
   const [creado, setCreado] = useState<Producto | null>(null)
-  const { data, isPending, isError, error } = useProductos({ ...filtros, q })
+  const { data, isPending, isError, error, isPlaceholderData } = useProductos({ ...filtros, q })
   const categorias = useCategorias()
   const cambiar = (c: Partial<FiltrosProductos>) => setFiltros((f) => ({ ...f, pagina: 1, ...c }))
+  // Al desactivar lo último de una página, esa página deja de existir: se muestra la última que queda.
+  if (data && !isPlaceholderData && data.total > 0 && data.items.length === 0) {
+    const ultima = Math.ceil(data.total / data.tamano)
+    if (filtros.pagina > ultima) setFiltros((f) => ({ ...f, pagina: ultima }))
+  }
+  // La categoría filtrada puede desaparecer al corregir su nombre: el selector diría "Todas" con el filtro aún puesto.
+  if (filtros.categoria && categorias.data && !categorias.data.includes(filtros.categoria)) cambiar({ categoria: '' })
   const filtrando = q !== '' || filtros.categoria !== '' || filtros.activo !== 'true'
 
   function abrir(editando: Producto | null) {

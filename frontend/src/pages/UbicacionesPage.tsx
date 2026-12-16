@@ -80,11 +80,9 @@ export function UbicacionesPage() {
         )}
       />
 
-      {sync.data?.desactualizado && hayNiveles && (
+      {sync.data?.desactualizado && (sync.data.publicado || hayNiveles) && (
         <Aviso tono="alerta" rol="status" accion={<Link to="/almacen/revision" className={enlaceSecundario}>Revisar modelo 3D</Link>}>
-          {sync.data.publicado
-            ? 'La estructura cambió y el Almacén 3D todavía muestra la anterior. Genera y publica un modelo nuevo.'
-            : sync.data.mensaje}
+          {sync.data.mensaje}
         </Aviso>
       )}
 

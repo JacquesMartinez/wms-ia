@@ -124,6 +124,92 @@ describe('ProductosPage', () => {
     })
   })
 
+  it('al desactivar el único producto de la última página vuelve a la anterior', async () => {
+    const primera = Array.from({ length: 15 }, (_, i) => ({ ...filtro, id: 100 + i, sku: `P-${i}` }))
+    let quedan = [...primera, filtro]
+    mockFetch((url, init) => {
+      if (init?.method === 'PATCH') {
+        quedan = primera
+        return Response.json({ ...filtro, activo: false })
+      }
+      if (url.endsWith('/productos/categorias')) return Response.json(['Filtros'])
+      const pagina = Number(/[?&]pagina=(\d+)/.exec(url)?.[1])
+      return url.includes('/productos?') ? Response.json({ items: quedan.slice((pagina - 1) * 15, pagina * 15), total: quedan.length, pagina, tamano: 15 }) : undefined
+    })
+    renderApp('/productos')
+    fireEvent.click(await screen.findByRole('button', { name: 'Siguiente' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Desactivar FIL-001' }))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Desactivar' }))
+    expect(await screen.findByText('Página 1 de 1 (15 productos)')).toBeInTheDocument()
+    expect(await screen.findByText('P-0')).toBeInTheDocument()
+  })
+
+  it('filtrar desde otra página vuelve a la primera', async () => {
+    const f = mockFetch((url) => {
+      if (url.endsWith('/productos/categorias')) return Response.json(['Filtros'])
+      const pagina = Number(/[?&]pagina=(\d+)/.exec(url)?.[1])
+      return url.includes('/productos?') ? Response.json({ items: [filtro], total: 16, pagina, tamano: 15 }) : undefined
+    })
+    renderApp('/productos')
+    fireEvent.click(await screen.findByRole('button', { name: 'Siguiente' }))
+    await screen.findByText(/Página 2 de 2/)
+    fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'false' } })
+    await vi.waitFor(() => expect(String(f.mock.calls.at(-1)?.[0])).toContain('activo=false'))
+    expect(String(f.mock.calls.at(-1)?.[0])).toContain('pagina=1&')
+  })
+
+  it('si la categoría filtrada deja de existir, el filtro vuelve a Todas', async () => {
+    let p = { ...filtro, categoria: 'Motro' }
+    mockFetch((url, init) => {
+      if (init?.method === 'PATCH') {
+        p = { ...p, categoria: 'Motor' }
+        return Response.json(p)
+      }
+      if (url.endsWith('/productos/categorias')) return Response.json([p.categoria])
+      if (!url.includes('/productos?')) return undefined
+      const c = /categoria=(\w+)/.exec(url)?.[1]
+      const items = !c || c === p.categoria ? [p] : []
+      return Response.json({ items, total: items.length, pagina: 1, tamano: 15 })
+    })
+    renderApp('/productos')
+    await screen.findByRole('option', { name: 'Motro' })
+    fireEvent.change(screen.getByLabelText('Categoría'), { target: { value: 'Motro' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar FIL-001' }))
+    const form = screen.getByRole('form')
+    escribir(form, 'Categoría', 'Motor')
+    fireEvent.click(within(form).getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByRole('cell', { name: 'Motor' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Categoría')).toHaveValue('')
+  })
+
+  it.each([['crear', 'POST'], ['editar', 'PATCH']])('al %s vuelve a pedir la lista', async (accion, metodo) => {
+    const f = api([filtro], () => Response.json(filtro))
+    renderApp('/productos')
+    await screen.findByText('FIL-001')
+    fireEvent.click(screen.getByRole('button', { name: accion === 'crear' ? 'Nuevo producto' : 'Editar FIL-001' }))
+    const form = screen.getByRole('form')
+    if (accion === 'crear') for (const [campo, valor] of [['SKU', 'X'], ['Nombre', 'X'], ['Categoría', 'X'], ['Largo (m)', '1'], ['Ancho (m)', '1'], ['Alto (m)', '1'], ['Peso (kg)', '1']]) escribir(form, campo, valor)
+    fireEvent.click(within(form).getByRole('button', { name: 'Guardar' }))
+    await vi.waitFor(() => expect(screen.queryByRole('form')).not.toBeInTheDocument())
+    const i = f.mock.calls.findIndex((c) => c[1]?.method === metodo)
+    expect(f.mock.calls.slice(i + 1).some((c) => String(c[0]).includes('/productos?'))).toBe(true)
+  })
+
+  it('AC-08: no envía peso o medidas en cero ni stock mínimo negativo', async () => {
+    const f = api([filtro], () => Response.json(filtro))
+    renderApp('/productos')
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar FIL-001' }))
+    const form = screen.getByRole('form')
+    for (const [campo, malo, bueno] of [['Peso (kg)', '0', '1'], ['Largo (m)', '0', '1'], [/Stock mínimo/, '-1', '0']] as const) {
+      escribir(form, campo, malo)
+      expect(within(form).getByLabelText(campo)).toBeInvalid()
+      fireEvent.click(within(form).getByRole('button', { name: 'Guardar' }))
+      escribir(form, campo, bueno)
+      expect(within(form).getByLabelText(campo)).toBeValid()
+    }
+    expect(f.mock.calls.some((c) => c[1]?.method)).toBe(false)
+  })
+
   it.each(['operario', 'consulta'] as const)('AC-11: el rol %s no entra', (rol) => {
     iniciarSesion(usuario(rol))
     const f = api()

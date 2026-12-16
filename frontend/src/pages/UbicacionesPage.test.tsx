@@ -31,6 +31,8 @@ function api({ arbol = ARBOL, sync = AL_DIA as object, escribir }: { arbol?: Zon
 }
 const enviados = (f: ReturnType<typeof api>) =>
   f.mock.calls.filter((c) => c[1]?.method).map((c) => ({ metodo: c[1]?.method, ruta: String(c[0]).replace(/^.*\/api\/v1/, ''), cuerpo: c[1]?.body ? (JSON.parse(String(c[1].body)) as unknown) : null }))
+/** Tras la escritura se volvió a pedir el árbol. */
+const recargas = (f: ReturnType<typeof api>) => f.mock.calls.slice(f.mock.calls.findIndex((c) => c[1]?.method) + 1).some((c) => String(c[0]).endsWith('/ubicaciones/arbol'))
 const escribir = (campo: string | RegExp, valor: string) => fireEvent.change(within(screen.getByRole('form')).getByLabelText(campo), { target: { value: valor } })
 const pulsar = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 const cerrado = () => vi.waitFor(() => expect(screen.queryByRole('form')).not.toBeInTheDocument())
@@ -113,7 +115,24 @@ describe('UbicacionesPage', () => {
     escribir('Peso máximo (kg)', '100')
     pulsar('Guardar')
     expect(await within(screen.getByRole('form')).findByRole('alert')).toHaveTextContent('600 kg de 100 kg')
-    expect(enviados(f)).toEqual([{ metodo: 'PATCH', ruta: '/ubicaciones/niveles/101', cuerpo: { alto_m: 1, capacidad_kg: 100, capacidad_m3: 3, activo: true } }])
+    expect(enviados(f)).toEqual([{ metodo: 'PATCH', ruta: '/ubicaciones/niveles/101', cuerpo: { capacidad_kg: 100 } }])
+  })
+
+  it.each([
+    ['zona A', 'Nombre', 'Partes', '/ubicaciones/zonas/1', { nombre: 'Partes' }],
+    ['pasillo P1', 'Ancho para circular (m)', '4', '/ubicaciones/pasillos/10', { ancho_m: 4 }],
+    ['estante E1', 'Alto (m)', '3.5', '/ubicaciones/estantes/30', { alto_m: 3.5 }],
+    ['nivel 2 del estante E1', 'Alto (m)', '1.5', '/ubicaciones/niveles/102', { alto_m: 1.5 }],
+  ])('editar %s envía solo lo que cambió y recarga la estructura', async (que, campo, valor, ruta, cuerpo) => {
+    const f = api({ escribir: () => Response.json({ id: 1 }) })
+    renderApp('/ubicaciones')
+    await screen.findByRole('table')
+    pulsar(`Editar ${que}`)
+    escribir(campo, valor)
+    pulsar('Guardar')
+    await cerrado()
+    expect(enviados(f)).toEqual([{ metodo: 'PATCH', ruta, cuerpo }])
+    expect(recargas(f)).toBe(true)
   })
 
   it('no ofrece eliminar lo que tiene contenido y elimina lo vacío', async () => {
@@ -129,6 +148,7 @@ describe('UbicacionesPage', () => {
     pulsar('Eliminar')
     await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     expect(enviados(f)).toEqual([{ metodo: 'DELETE', ruta: '/ubicaciones/pasillos/11', cuerpo: null }])
+    expect(recargas(f)).toBe(true)
   })
 
   it('un nivel con movimientos no se elimina: muestra qué hacer', async () => {
@@ -149,12 +169,14 @@ describe('UbicacionesPage', () => {
     pulsar('Guardar')
     await cerrado()
     expect(enviados(f)).toEqual([{ metodo: 'PUT', ruta: '/almacen', cuerpo: { ...ALMACEN, largo_m: 50 } }])
+    expect(f.mock.calls.filter((c) => String(c[0]).endsWith('/almacen') && !c[1]?.method).length).toBeGreaterThan(1)
   })
 
-  it('AC-55: avisa si el modelo 3D publicado quedó desactualizado', async () => {
-    api({ sync: { ...AL_DIA, desactualizado: true, mensaje: 'Layout desactualizado: genera uno nuevo' } })
+  it.each([['con niveles', ARBOL], ['sin ninguna ubicación', []]])('AC-55: %s, avisa con el texto exacto si el modelo 3D publicado quedó desactualizado', async (_, arbol) => {
+    api({ arbol, sync: { ...AL_DIA, desactualizado: true, mensaje: 'Layout desactualizado: genera uno nuevo' } })
     renderApp('/ubicaciones')
-    expect(await screen.findByRole('link', { name: 'Revisar modelo 3D' })).toHaveAttribute('href', '/almacen/revision')
+    expect(await screen.findByText('Layout desactualizado: genera uno nuevo')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Revisar modelo 3D' })).toHaveAttribute('href', '/almacen/revision')
   })
 
   it('sin zonas explica cómo empezar', async () => {
