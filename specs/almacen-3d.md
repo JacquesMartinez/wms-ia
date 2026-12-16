@@ -692,7 +692,8 @@ lee el costo de la celda de frente de cada nivel; coincide con `longitud_m` de `
 La usan `consultas_ia.candidatos_niveles` (`distancia_entrada_m` de la herramienta MCP
 `niveles_disponibles`) y el ranking de `sugerencia_service` (peso 0,2 de cercanía a la entrada sin
 cambios): con distancia real, cercanía = `1 - (d - d_min) / (d_max - d_min)` entre los candidatos
-con distancia (1 si todos igualan); un candidato sin distancia puntúa 0. Sin layout publicado se
+con distancia (1 si todos igualan); un candidato sin distancia (no dibujado o sin camino) recibe el peor valor de su
+clase: 0 en A y B, 1 en C, que prefiere lo lejano. Sin layout publicado se
 conserva el sustituto por orden `(zona, ruta)`.
 
 **Rendimiento.** Bucles sobre índices planos y grilla con borde bloqueado. Layout de 2000 niveles
