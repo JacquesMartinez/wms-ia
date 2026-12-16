@@ -127,6 +127,7 @@ El `username` se normaliza a minúsculas y sin espacios al crear (igual que en e
 |---|---|---|---|---|---|
 | GET | `/productos` | A S O C | `?q=` (SKU o parte del nombre) `&categoria=&bajo_minimo=bool&activo=true&pagina=&tamano=` | `200 Pagina[ProductoOut]` | |
 | POST | `/productos` | A S | `ProductoCreate {sku, nombre, categoria, unidad_medida, largo_m>0, ancho_m>0, alto_m>0, peso_kg>0, stock_minimo>=0, permite_decimales: bool = false}` | `201 ProductoOut` | 409 SKU duplicado; 422 (AC-08; `stock_minimo` con decimales si `permite_decimales=false`) |
+| GET | `/productos/categorias` | A S O C | | `200 [str]`: categorías en uso, sin repetir y en orden alfabético (incluye las de productos inactivos) | |
 | GET | `/productos/{id}` | A S O C | | `200 ProductoOut` | 404 |
 | GET | `/productos/sku/{sku}` | A S O C | | `200 ProductoOut` | 404 |
 | PATCH | `/productos/{id}` | A S | `ProductoUpdate` (sin `sku`) | `200 ProductoOut` | 404; 409 si el cambio de peso/medidas dejaría un nivel por encima de su capacidad, informando el nivel (P-12); 409 pasar `permite_decimales` a false con stock fraccionario; 422 |

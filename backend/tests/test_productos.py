@@ -292,3 +292,19 @@ def test_sku_se_recorta_antes_de_validar_longitud(client, headers):
     assert creado["sku"] == "AB-1"
     r = client.post(P, json={**NUEVO, "sku": " " * 5}, headers=headers("admin"))
     assert r.status_code == 422 and r.json()["errores"][0]["campo"] == "sku"
+
+
+def test_categorias_en_uso_sin_repetir_y_ordenadas(client, headers):
+    h = headers("supervisor")
+    for sku, categoria in (("A-1", "Motor"), ("A-2", "filtros"), ("A-3", "Motor")):
+        _crear(client, h, sku=sku, categoria=categoria)
+    inactivo = _crear(client, h, sku="A-4", categoria="Retail")
+    assert client.delete(f"{P}/{inactivo['id']}", headers=h).status_code == 204
+    for rol in TODOS:
+        r = client.get(f"{P}/categorias", headers=headers(rol))
+        assert r.status_code == 200
+        assert r.json() == ["filtros", "Motor", "Retail"]
+
+
+def test_categorias_exige_sesion(client):
+    assert client.get(f"{P}/categorias").status_code == 401
