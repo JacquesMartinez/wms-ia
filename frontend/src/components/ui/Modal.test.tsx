@@ -33,4 +33,26 @@ describe('Modal', () => {
     fireEvent.keyDown(screen.getByRole('button'), { key: 'Escape' })
     expect(cerrar).toHaveBeenCalledTimes(1)
   })
+
+  it('con autoFocus en el contenido, el foco también vuelve a quien abrió', () => {
+    render(<button type="button">Fuera</button>)
+    const fuera = screen.getByRole('button', { name: 'Fuera' })
+    fuera.focus()
+    const { unmount } = render(<Modal titulo="Prueba"><button type="button">Uno</button><input aria-label="Motivo" autoFocus /></Modal>)
+    expect(screen.getByLabelText('Motivo')).toHaveFocus()
+    unmount()
+    expect(fuera).toHaveFocus()
+  })
+
+  it('si el control enfocado desaparece, Escape y Tab siguen funcionando', () => {
+    const cerrar = vi.fn()
+    const { rerender } = render(<Modal titulo="Prueba" onCerrar={cerrar}><button key="a" type="button">Guardar</button></Modal>)
+    rerender(<Modal titulo="Prueba" onCerrar={cerrar}><button key="b" type="button">Listo</button></Modal>)
+    expect(document.body).toHaveFocus()
+    fireEvent.keyDown(document.body, { key: 'Tab' })
+    expect(screen.getByRole('button', { name: 'Listo' })).toHaveFocus()
+    screen.getByRole('button').blur()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(cerrar).toHaveBeenCalledTimes(1)
+  })
 })

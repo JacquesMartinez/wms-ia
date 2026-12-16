@@ -28,7 +28,9 @@ export function RevisionLayoutPage() {
   const descartar = useDescartarBorrador()
   const [instrucciones, setInstrucciones] = useState('')
   const [confirmando, setConfirmando] = useState(false)
+  // Cada resultado se muestra junto al botón que lo produjo: arriba de la página no se vería.
   const [error, setError] = useState<string | null>(null)
+  const [errorGenerar, setErrorGenerar] = useState<string | null>(null)
   const [exito, setExito] = useState<string | null>(null)
   const ocupado = proponer.isPending || publicar.isPending || descartar.isPending
   const b = borrador.data ?? null
@@ -38,15 +40,17 @@ export function RevisionLayoutPage() {
   function alProponer() {
     publicar.reset()
     setError(null)
+    setErrorGenerar(null)
     setExito(null)
     proponer.mutate(instrucciones, {
       onSuccess: () => setInstrucciones(''),
-      onError: (e) => setError(msg(e)),
+      onError: (e) => setErrorGenerar(msg(e)),
     })
   }
 
   function alPublicar() {
     setError(null)
+    setErrorGenerar(null)
     setExito(null)
     publicar.mutate(undefined, {
       onSuccess: (l) => setExito(`Layout v${l.version} publicado`),
@@ -57,6 +61,7 @@ export function RevisionLayoutPage() {
   function alDescartar() {
     publicar.reset()
     setError(null)
+    setErrorGenerar(null)
     setExito(null)
     descartar.mutate(undefined, {
       onSuccess: () => {
@@ -76,8 +81,6 @@ export function RevisionLayoutPage() {
       {sync.data?.desactualizado && (
         <Aviso tono="alerta" rol="alert">{sync.data.mensaje ?? 'Layout desactualizado: genera uno nuevo'}</Aviso>
       )}
-      {error && <Aviso tono="error" rol="alert">{error}</Aviso>}
-      {exito && <Aviso tono="exito" rol="status">{exito}</Aviso>}
 
       <div className="grid gap-6 xl:grid-cols-[3fr_2fr] xl:items-start">
         <section aria-label="Borrador" className={`${panel} space-y-5 p-5 sm:p-6`}>
@@ -117,6 +120,8 @@ export function RevisionLayoutPage() {
               )}
             </>
           )}
+          {error && <Aviso tono="error" rol="alert">{error}</Aviso>}
+          {exito && <Aviso tono="exito" rol="status">{exito}</Aviso>}
           <section aria-label="Generar propuesta" className="space-y-3 border-t border-linea pt-5">
             <div>
               <label htmlFor="instrucciones" className={etiqueta}>Instrucciones para la IA (opcional)</label>
@@ -136,6 +141,7 @@ export function RevisionLayoutPage() {
                 Generar con IA
               </button>
             </div>
+            {errorGenerar && <Aviso tono="error" rol="alert">{errorGenerar}</Aviso>}
             {proponer.isPending && <Cargando>La IA está proponiendo el layout…</Cargando>}
           </section>
         </section>

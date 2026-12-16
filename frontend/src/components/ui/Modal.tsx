@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 const ENFOCABLES = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)'
@@ -17,9 +17,10 @@ interface Props {
 export function Modal({ titulo, rol = 'dialog', nombre, onCerrar, children }: Props) {
   const idTitulo = useId()
   const caja = useRef<HTMLDivElement>(null)
+  // Al renderizar, no en el efecto: un autoFocus del contenido ya habría movido el foco.
+  const [previo] = useState(() => document.activeElement)
 
   useEffect(() => {
-    const previo = document.activeElement
     const desborde = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     if (!caja.current?.contains(document.activeElement)) caja.current?.querySelector<HTMLElement>(ENFOCABLES)?.focus()
@@ -27,22 +28,29 @@ export function Modal({ titulo, rol = 'dialog', nombre, onCerrar, children }: Pr
       document.body.style.overflow = desborde
       if (previo instanceof HTMLElement) previo.focus()
     }
-  }, [])
+  }, [previo])
 
-  function alTeclear(e: KeyboardEvent) {
-    if (e.key === 'Escape') onCerrar?.()
-    if (e.key !== 'Tab') return
-    const items = caja.current?.querySelectorAll<HTMLElement>(ENFOCABLES)
-    if (!items?.length) return
-    const [primero, ultimo] = [items[0], items[items.length - 1]]
-    if (e.shiftKey && document.activeElement === primero) {
-      e.preventDefault()
-      ultimo.focus()
-    } else if (!e.shiftKey && document.activeElement === ultimo) {
-      e.preventDefault()
-      primero.focus()
+  // En el documento: al hacer clic en un texto o al cambiar el contenido, el foco sale de los controles.
+  useEffect(() => {
+    function alTeclear(e: KeyboardEvent) {
+      if (e.key === 'Escape') onCerrar?.()
+      if (e.key !== 'Tab') return
+      const items = caja.current?.querySelectorAll<HTMLElement>(ENFOCABLES)
+      if (!items?.length) return
+      const [primero, ultimo] = [items[0], items[items.length - 1]]
+      const actual = document.activeElement
+      const suelto = actual === caja.current || !caja.current?.contains(actual)
+      if (e.shiftKey && (suelto || actual === primero)) {
+        e.preventDefault()
+        ultimo.focus()
+      } else if (!e.shiftKey && (suelto || actual === ultimo)) {
+        e.preventDefault()
+        primero.focus()
+      }
     }
-  }
+    document.addEventListener('keydown', alTeclear)
+    return () => document.removeEventListener('keydown', alTeclear)
+  }, [onCerrar])
 
   // En <body>: ni los márgenes ni el apilado de la pantalla que lo abre lo afectan.
   return createPortal(
@@ -53,7 +61,6 @@ export function Modal({ titulo, rol = 'dialog', nombre, onCerrar, children }: Pr
         aria-modal="true"
         aria-label={nombre}
         aria-labelledby={nombre ? undefined : idTitulo}
-        onKeyDown={alTeclear}
         className="max-h-full w-full max-w-xl animate-entrar space-y-5 overflow-y-auto rounded-panel bg-white p-5 shadow-flotante sm:p-6"
       >
         <h3 id={idTitulo} className="font-titulo text-xl font-bold tracking-tight [font-stretch:108%]">{titulo}</h3>

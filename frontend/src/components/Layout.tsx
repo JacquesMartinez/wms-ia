@@ -1,5 +1,5 @@
 import { Menu } from 'lucide-react'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import { useAuth } from '../auth/contexto'
 import { BarraLateral } from './nav/BarraLateral'
@@ -7,6 +7,8 @@ import { Marca } from './nav/Marca'
 
 const CLAVE_MENU = 'wms_menu'
 const ANCHO_COMODO = 1280
+/** Punto `lg` de Tailwind: desde aquí el menú es fijo, no un cajón. */
+const ANCHO_MENU_FIJO = 1024
 
 /** Se recuerda lo que eligió la persona; sin elección, se contrae si la pantalla es angosta. */
 function contraidaAlInicio(): boolean {
@@ -24,15 +26,24 @@ export function Layout() {
     localStorage.setItem(CLAVE_MENU, contraida ? 'expandido' : 'contraido')
     setContraida(!contraida)
   }
-  const cerrar = useCallback(() => {
-    setAbierta(false)
-    botonMenu.current?.focus()
-  }, [])
+  const cerrar = useCallback(() => setAbierta(false), [])
+
+  // Con el cajón abierto el resto es `inert`: el foco vuelve al botón cuando deja de serlo.
+  useEffect(() => {
+    if (!abierta) return
+    const boton = botonMenu.current
+    const alRedimensionar = () => window.innerWidth >= ANCHO_MENU_FIJO && setAbierta(false)
+    window.addEventListener('resize', alRedimensionar)
+    return () => {
+      window.removeEventListener('resize', alRedimensionar)
+      boton?.focus()
+    }
+  }, [abierta])
 
   return (
     <div className="min-h-dvh lg:flex">
       <BarraLateral usuario={usuario} contraida={contraida} onContraer={alternar} abierta={abierta} onCerrar={cerrar} onSalir={logout} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1" inert={abierta}>
         <div className="sticky top-0 z-30 flex h-16 items-center gap-3 bg-noche px-3 lg:hidden">
           <button
             ref={botonMenu}

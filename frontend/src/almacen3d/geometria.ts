@@ -195,12 +195,34 @@ function distanciaParaRadio(radio: number, aspecto: number): number {
   return radio / Math.sin(Math.min(vertical, horizontal))
 }
 
-/** El almacén completo ocupa más a lo ancho que a lo alto: cada eje se encuadra con su propio radio. */
-function distanciaGlobal(almacen: AlmacenLayout, aspecto: number): number {
-  const diagonal = Math.hypot(almacen.largo, almacen.ancho)
-  const vertical = (FOV * Math.PI) / 180 / 2
-  const horizontal = Math.atan(Math.tan(vertical) * Math.max(aspecto, 0.3))
-  return Math.max((0.34 * diagonal + almacen.alto * 0.12) / Math.sin(vertical), (0.5 * diagonal) / Math.sin(horizontal))
+/** Aire alrededor del almacén: 1 = las esquinas tocan el borde del visor. */
+const AIRE = 1.06
+/** Alto que se garantiza a la vista en todo el contorno (m): muros y estantes habituales. */
+const ALTO_VISIBLE = 3
+
+/** Distancia mínima a la que las ocho esquinas del almacén caben en el visor, con la perspectiva real. */
+function distanciaGlobal(almacen: AlmacenLayout, objetivo: Vec3, aspecto: number): number {
+  const tanV = Math.tan((FOV * Math.PI) / 180 / 2) / AIRE
+  const tanH = tanV * Math.max(aspecto, 0.3)
+  const [dx, dy, dz] = DIRECCION
+  // Ejes de la pantalla: derecha = vertical x dirección; arriba = dirección x derecha.
+  const h = Math.hypot(dx, dz)
+  const [rx, rz] = [dz / h, -dx / h]
+  const [ux, uy, uz] = [dy * rz, dz * rx - dx * rz, -dy * rx]
+  let distancia = 0
+  for (const x of [0, almacen.largo]) {
+    for (const y of [0, Math.min(almacen.alto, ALTO_VISIBLE)]) {
+      for (const z of [0, almacen.ancho]) {
+        const [px, py, pz] = [x - objetivo[0], y - objetivo[1], z - objetivo[2]]
+        // Lo que la esquina se acerca a la cámara: las cercanas se ven más grandes.
+        const cerca = px * dx + py * dy + pz * dz
+        const aLoAncho = Math.abs(px * rx + pz * rz)
+        const aLoAlto = Math.abs(px * ux + py * uy + pz * uz)
+        distancia = Math.max(distancia, cerca + aLoAncho / tanH, cerca + aLoAlto / tanV)
+      }
+    }
+  }
+  return distancia
 }
 
 function vistaDesde(objetivo: Vec3, distancia: number): Omit<VistaCamara, 'distanciaMin' | 'distanciaMax'> {
@@ -214,10 +236,8 @@ function vistaDesde(objetivo: Vec3, distancia: number): Omit<VistaCamara, 'dista
 /** Vista que encuadra todo el almacén, o la caja `foco` (niveles resaltados) si se indica. */
 export function calcularVista(almacen: AlmacenLayout, aspecto: number, foco?: CajaMundo | null): VistaCamara {
   const grande = Math.max(almacen.largo, almacen.ancho)
-  const global = vistaDesde(
-    [almacen.largo / 2, Math.min(almacen.alto, 3) * 0.3, almacen.ancho / 2],
-    distanciaGlobal(almacen, aspecto),
-  )
+  const centro: Vec3 = [almacen.largo / 2, Math.min(almacen.alto, ALTO_VISIBLE) * 0.3, almacen.ancho / 2]
+  const global = vistaDesde(centro, distanciaGlobal(almacen, centro, aspecto))
   const limites = { distanciaMin: 1.5, distanciaMax: Math.max(global.distancia * 1.6, grande * 2) }
   if (!foco) return { ...global, ...limites }
   const objetivo: Vec3 = [(foco.min[0] + foco.max[0]) / 2, (foco.min[1] + foco.max[1]) / 2, (foco.min[2] + foco.max[2]) / 2]
