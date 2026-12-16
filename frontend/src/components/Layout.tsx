@@ -12,6 +12,9 @@ export function Layout() {
           <Link to="/" className="rounded-lg px-4 py-3 hover:bg-slate-100">
             Dashboard
           </Link>
+          <Link to="/asistente" className="rounded-lg px-4 py-3 hover:bg-slate-100">
+            Asistente IA
+          </Link>
           {puede(usuario?.rol, 'usuarios') && (
             <Link to="/usuarios" className="rounded-lg px-4 py-3 hover:bg-slate-100">
               Usuarios
