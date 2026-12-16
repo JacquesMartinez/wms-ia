@@ -1,8 +1,11 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { ApiError } from '../api/cliente'
 import { problemasDe, useBorrador, useDescartarBorrador, useProponerLayout, usePublicado, usePublicarBorrador, useSincronizacion } from '../api/layout'
 import { TarjetaLayout } from '../components/layout3d/TarjetaLayout'
 import { Versiones } from '../components/layout3d/Versiones'
+
+// Carga diferida: three.js no va en el bundle inicial.
+const Visor3D = lazy(() => import('../almacen3d/Visor3D'))
 
 const MAX_INSTRUCCIONES = 500
 
@@ -86,9 +89,12 @@ export function RevisionLayoutPage() {
         {b && (
           <>
             <TarjetaLayout titulo="Borrador del layout" l={rechazo.length > 0 ? { ...b, valido: false, errores: rechazo } : b} />
-            <div className="flex h-40 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-100 text-slate-500">
-              Vista 3D disponible en el visor (PR 14)
-            </div>
+            <section aria-label="Vista 3D del borrador" className="space-y-2">
+              <Suspense fallback={<p role="status" aria-busy="true" className="text-slate-500">Cargando vista 3D…</p>}>
+                <Visor3D layout={b.layout} className="h-[420px]" />
+              </Suspense>
+              <p className="text-sm text-slate-500">Vista previa del borrador, sin colores de ocupación.</p>
+            </section>
             <div className="flex flex-wrap gap-3">
               <button
                 type="button"

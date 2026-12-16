@@ -1,7 +1,15 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LayoutOut, ProblemaLayout, Sincronizacion } from '../api/layout'
+import type { Visor3DProps } from '../almacen3d/Visor3D'
 import { DASH_VACIO, iniciarSesion, mockFetch, renderApp, usuario } from '../test/utils'
+
+// jsdom no tiene WebGL: el visor se simula con un marcador que expone lo que recibe.
+vi.mock('../almacen3d/Visor3D', () => ({
+  default: (p: Visor3DProps) => (
+    <div data-testid="visor" data-version={p.layout.version} data-estado={p.estado ? 'con-estado' : 'sin-estado'} />
+  ),
+}))
 
 const JSON_LAYOUT = { version: 1, almacen: { largo: 30, ancho: 20, alto: 6, entrada: { x: 0, z: 0 } }, zonas: [], pasillos: [], estantes: [] }
 
@@ -88,7 +96,25 @@ describe('RevisionLayoutPage', () => {
     expect(err).toHaveTextContent('estante 4')
     expect(screen.getByRole('region', { name: 'Advertencias' })).toHaveTextContent('PASILLO_ANGOSTO')
     expect(screen.getByRole('button', { name: 'Publicar' })).toBeDisabled()
-    expect(screen.getByText('Vista 3D disponible en el visor (PR 14)')).toBeInTheDocument()
+    expect(screen.queryByText('Vista 3D disponible en el visor (PR 14)')).not.toBeInTheDocument()
+  })
+
+  it('el borrador se muestra en el visor 3D, sin colores de ocupación', async () => {
+    iniciarSesion(usuario('admin'))
+    api({ borrador: lay({ layout: { ...JSON_LAYOUT, version: 2 } }) })
+    renderApp('/almacen/revision')
+    const vista = await screen.findByRole('region', { name: 'Vista 3D del borrador' })
+    const visor = await within(vista).findByTestId('visor')
+    expect(visor).toHaveAttribute('data-version', '2')
+    expect(visor).toHaveAttribute('data-estado', 'sin-estado')
+  })
+
+  it('sin borrador no se monta el visor', async () => {
+    iniciarSesion(usuario('admin'))
+    api()
+    renderApp('/almacen/revision')
+    await screen.findByText(/No hay un borrador/)
+    expect(screen.queryByTestId('visor')).not.toBeInTheDocument()
   })
 
   it('un borrador válido se publica', async () => {

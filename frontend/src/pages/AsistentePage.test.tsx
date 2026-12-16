@@ -2,7 +2,14 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ChatOut } from '../api/ia'
 import type { Rol } from '../api/tipos'
+import { LAYOUT_PRUEBA } from '../almacen3d/fixtures'
+import type { Visor3DProps } from '../almacen3d/Visor3D'
 import { iniciarSesion, mockFetch, renderApp, usuario } from '../test/utils'
+
+// jsdom no tiene WebGL: el visor se simula con un marcador que expone los niveles resaltados.
+vi.mock('../almacen3d/Visor3D', () => ({
+  default: (p: Visor3DProps) => <div data-testid="visor" data-resaltados={(p.resaltados ?? []).join(',')} />,
+}))
 
 function salida(extra: Partial<ChatOut> = {}): ChatOut {
   return {
@@ -18,8 +25,23 @@ function salida(extra: Partial<ChatOut> = {}): ChatOut {
   }
 }
 
+const LAYOUT_OUT = {
+  id: 1, version: 1, estado: 'publicado', layout: LAYOUT_PRUEBA, valido: true, errores: [], advertencias: [], origen: 'determinista',
+  creado_en: '2026-12-16T10:00:00Z', publicado_en: '2026-12-16T10:00:00Z',
+}
+
 const responder = (r: Response | ChatOut) =>
-  mockFetch((url) => (url.includes('/ia/chat') ? (r instanceof Response ? r : Response.json(r)) : undefined))
+  mockFetch(
+    (url) => (url.includes('/ia/chat') ? (r instanceof Response ? r : Response.json(r)) : undefined),
+    // Lo que pide el visor 3D al navegar con "Ver en 3D".
+    (url) => {
+      if (url.endsWith('/almacen/eventos')) return new Response(new ReadableStream<Uint8Array>({ start() {} }))
+      if (url.endsWith('/almacen/layout')) return Response.json({ publicado: true, layout: LAYOUT_OUT, mensaje: null })
+      if (url.endsWith('/almacen/estado')) return Response.json({ generado_en: '2026-12-16T10:00:00Z', layout_version: 1, niveles: [] })
+      if (url.endsWith('/ubicaciones/arbol')) return Response.json([])
+      return undefined
+    },
+  )
 
 const llamadasChat = (fn: ReturnType<typeof mockFetch>) => fn.mock.calls.filter((c) => c[0].includes('/ia/chat'))
 
@@ -92,7 +114,19 @@ describe('AsistentePage', () => {
     responder(salida())
     renderApp('/asistente')
     await preguntar('a')
-    expect(await screen.findByRole('button', { name: 'Ver en 3D' })).toHaveAttribute('title', 'Disponible cuando se publique el visor 3D')
+    const boton = await screen.findByRole('button', { name: 'Ver en 3D' })
+    expect(boton).toBeEnabled()
+    expect(boton).not.toHaveAttribute('title')
+  })
+
+  it('Ver en 3D navega a /almacen/3d con los niveles de la respuesta resaltados', async () => {
+    iniciarSesion(usuario('operario'))
+    responder(salida({ nivel_ids: [6, 20] }))
+    renderApp('/asistente')
+    await preguntar('a')
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver en 3D' }))
+    expect(await screen.findByRole('heading', { name: 'Almacén 3D' })).toBeInTheDocument()
+    expect(await screen.findByTestId('visor')).toHaveAttribute('data-resaltados', '6,20')
   })
 
   it('sin nivel_ids no hay botón Ver en 3D', async () => {

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { rutaVer3D } from '../almacen3d/niveles'
 import { ApiError } from '../api/cliente'
 import { MAX_HISTORIAL, MAX_PREGUNTA, MAX_TEXTO_HISTORIAL, useChat, type ChatOut, type MensajeHistorial } from '../api/ia'
 
@@ -7,9 +9,6 @@ const EJEMPLOS = [
   '¿Qué zona está más llena?',
   '¿Qué productos debo reponer esta semana?',
 ] as const
-
-// El visor 3D llega en el PR 14; mientras no exista la ruta, "Ver en 3D" queda deshabilitado.
-const RUTA_3D_DISPONIBLE = false
 
 interface Turno {
   id: number
@@ -29,7 +28,9 @@ function mensajeError(e: unknown): string {
 }
 
 function Respuesta({ turno }: { turno: Turno }) {
-  const hayNiveles = (turno.nivelIds?.length ?? 0) > 0
+  const navegar = useNavigate()
+  const nivelIds = turno.nivelIds ?? []
+  const hayNiveles = nivelIds.length > 0
   return (
     <div className="max-w-3xl space-y-2 rounded-xl border border-slate-200 bg-white p-4">
       <p className="whitespace-pre-wrap">{turno.texto}</p>
@@ -39,9 +40,8 @@ function Respuesta({ turno }: { turno: Turno }) {
       {hayNiveles && (
         <button
           type="button"
-          disabled={!RUTA_3D_DISPONIBLE}
-          title={RUTA_3D_DISPONIBLE ? undefined : 'Disponible cuando se publique el visor 3D'}
-          className="min-h-12 rounded-lg border border-slate-300 px-4 font-medium disabled:cursor-not-allowed disabled:text-slate-400"
+          onClick={() => navegar(rutaVer3D(nivelIds))}
+          className="min-h-12 rounded-lg border border-slate-300 px-4 font-medium"
         >
           Ver en 3D
         </button>
