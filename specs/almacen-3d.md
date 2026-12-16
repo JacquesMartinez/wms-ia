@@ -15,7 +15,7 @@ Reparto por PR:
 
 | PR | Alcance |
 |---|---|
-| 13 (este, #35, #36, #38, #41, cierra el pendiente de #45) | Backend: modelo `modelos_3d` + migración, `app/schemas/layout.py`, `validar_layout()`, `estructura_hash`, propuesta (LLM + reintento + generador determinista), borrador (ver, editar, descartar), publicar, versiones, sincronización, `GET /almacen/layout` y publicación del layout inicial en el seed |
+| 13 (este, #35, #36, #38, #41, cierra el pendiente de #45) | Backend: modelo `modelos_3d` + migración, `app/schemas/layout.py`, `validar_layout()`, `estructura_hash`, propuesta (LLM + reintento + generador determinista), borrador (ver, editar, descartar), publicar, versiones, sincronización, `GET /almacen/layout` (aceptado por el director en este PR, C-02) y publicación del layout inicial en el seed |
 | 14 | Visor 3D (`frontend/src/almacen3d`, incluye `types.ts`), `GET /almacen/estado`, bus SSE de `GET /almacen/eventos` |
 | 15 | `ruta_service` (A*), `GET /almacen/ruta`, `GET /almacen/buscar` y `distancia_entrada_m` en la herramienta MCP `niveles_disponibles` |
 
@@ -57,10 +57,10 @@ Reparto por PR:
 
 Códigos y mensajes exactos de cada endpoint: api.md. Mensajes de RN-09 (business-rules.md):
 409 `"Ya existe un borrador de layout; publíquelo o descártelo antes de crear otro"`,
-404 `"No hay un borrador de layout"`, 404 `"Versión de layout {id} no encontrada"`, 403 genérico
-`"No tiene permisos para realizar esta acción"` (la guardia `require_roles("admin")`; el texto
-`"Solo un administrador puede publicar el layout"` de RN-09 se usa si la comprobación se hace en el
-servicio).
+404 `"No hay un borrador de layout"`, 404 `"Versión de layout {id} no encontrada"`. El 403 de
+`POST /almacen/layout/borrador/publicar` es `"Solo un administrador puede publicar el layout"`
+(RN-09, C-02: la dependencia del endpoint lo devuelve en lugar del genérico); el resto de los
+endpoints de admin usan el genérico `"No tiene permisos para realizar esta acción"`.
 
 ## 3. Esquema del layout JSON
 
@@ -321,7 +321,7 @@ cambiar la configuración no modifica layouts ya guardados (api.md).
 | E1 | `NIVEL_FALTANTE` | Un nivel activo registrado no aparece en ningún estante | `nivel_id` | `El nivel 7 (Zona A › Pasillo P1 › Estante E3 › Nivel 2) no aparece en el layout` | RN-10.1, AC-51 |
 | E2 | `NIVEL_DUPLICADO` | Un `nivel_id` aparece 2 o más veces (un error por nivel) | `nivel_id`, `estante_id` de la 2.ª aparición | `El nivel 7 (Zona A › Pasillo P1 › Estante E3 › Nivel 2) aparece 2 veces en el layout` | RN-10.1, AC-51 |
 | E3 | `NIVEL_DESCONOCIDO` | Un `nivel_id` no existe o está inactivo | `nivel_id`, `estante_id` | `El nivel 99 no está registrado o está inactivo` | RN-10.1 |
-| E4 | `NIVEL_EN_OTRO_ESTANTE` | El nivel existe y está activo pero aparece bajo un estante distinto del suyo | `nivel_id`, `estante_id` (donde aparece) | `El nivel 7 (Zona A › Pasillo P1 › Estante E3 › Nivel 2) está dibujado en otro estante (id 5)` | RN-10.1 + AC-43 (jerarquía); ver contradicción C1 |
+| E4 | `NIVEL_EN_OTRO_ESTANTE` | El nivel existe y está activo pero aparece bajo un estante distinto del suyo | `nivel_id`, `estante_id` (donde aparece) | `El nivel 7 (Zona A › Pasillo P1 › Estante E3 › Nivel 2) está dibujado en otro estante (id 5)` | RN-10.1 + AC-43 (jerarquía); C-02 |
 | E5 | `ESTANTE_DESCONOCIDO` | Un `estantes[].id` no está registrado | `estante_id` | `El estante 99 no está registrado` | AC-43 (el modelo no agrega elementos) |
 | E6 | `PASILLO_DESCONOCIDO` | Un `pasillos[].id` no está registrado | `pasillo_id` | `El pasillo 99 no está registrado` | AC-43 |
 | E7 | `ZONA_DESCONOCIDA` | Una `zonas[].id` no está registrada | `zona_id` | `La zona 99 no está registrada` | AC-43 |
@@ -349,9 +349,9 @@ Fórmulas:
 |---|---|---|---|---|---|
 | W1 | `ESTANTE_SIN_PASILLO` | La caja del estante no toca el rectángulo de **su** pasillo | `estante_id`, `pasillo_id` | `El estante Zona A › Pasillo P1 › Estante E3 no toca su pasillo P1` | P-15, AC-68 |
 | W2 | `PASILLO_ANGOSTO` | `pasillo.ancho + TOL < configuracion.ancho_min_pasillo_m` (estrictamente menor) | `pasillo_id`, `zona_id` | `El pasillo P1 de la Zona A mide 1.2 m de ancho, menos que el mínimo configurado de 2.5 m` | P-15, P-20, AC-68, AC-69 |
-| W3 | `ENTRADA_FUERA_DE_PERIMETRO` | La entrada registrada no está en el borde: ni `x` ni `z` están a ≤ TOL de `0`, `largo` o `ancho` | — | `La entrada (5, 12) no está en el borde del almacén; revise la entrada registrada` | derivado; ver C2 |
-| W4 | `PASILLO_FUERA_DE_LIMITES` | El rectángulo del pasillo sale de la planta | `pasillo_id` | `El pasillo P2 de la Zona C sale del almacén en planta` | derivado; ver C1 |
-| W5 | `ZONA_FUERA_DE_LIMITES` | El rectángulo de la zona sale de la planta | `zona_id` | `La zona C sale del almacén en planta` | derivado; ver C1 |
+| W3 | `ENTRADA_FUERA_DE_PERIMETRO` | La entrada registrada no está en el borde: ni `x` ni `z` están a ≤ TOL de `0`, `largo` o `ancho` | — | `La entrada (5, 12) no está en el borde del almacén; revise la entrada registrada` | RN-10, C-02 |
+| W4 | `PASILLO_FUERA_DE_LIMITES` | El rectángulo del pasillo sale de la planta | `pasillo_id` | `El pasillo P2 de la Zona C sale del almacén en planta` | RN-10, C-02 |
+| W5 | `ZONA_FUERA_DE_LIMITES` | El rectángulo de la zona sale de la planta | `zona_id` | `La zona C sale del almacén en planta` | RN-10, C-02 |
 
 "Toca su pasillo" (W1): con `gap_eje = max(0, a.min − b.max, b.min − a.max)` y
 `solape_eje = min(a.max, b.max) − max(a.min, b.min)`, toca si

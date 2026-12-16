@@ -434,7 +434,7 @@ PostgreSQL 16 que corre `tests/` marcados `@pytest.mark.postgres`. Meta de cober
   (default 2, >= 1), `ancho_min_pasillo_m` (default 2,5, > 0, solo genera advertencias del layout)
   y `ventana_rotacion_dias` (default 30, 1..365, ventana ABC; antes `almacen.dias_rotacion`).
   Columnas tipadas, no clave-valor. `GET`/`PUT /configuracion` solo admin; los servicios la leen con
-  `configuracion_service.obtener(db)`.
+  `configuracion_service.obtener_configuracion(db)` (nombre corregido, C-02).
 - **Alternativas descartadas**: seguir en `almacen` (mezcla medidas físicas, que entran en el
   `estructura_hash`, con parámetros de negocio); tabla clave-valor genérica (sin CHECK por tipo).
 - **Consecuencias**: `almacen` queda solo con medidas y entrada; se eliminan

@@ -345,17 +345,23 @@ tiempo o lleva a la ubicación equivocada. La revisión humana evita alucinacion
 **Enunciado.** `validar_layout(layout, estructura)` devuelve la lista de errores; el layout es válido
 si está vacía:
 1. Cada `nivel_id` activo registrado en `niveles` aparece **exactamente una vez** en el layout
-   (`NIVEL_FALTANTE`, `NIVEL_DUPLICADO`); un `nivel_id` que no existe es `NIVEL_DESCONOCIDO`.
-2. Cada estante (su caja en planta, considerando `rotacion`) y su altura total quedan dentro de
+   (`NIVEL_FALTANTE`, `NIVEL_DUPLICADO`); un `nivel_id` que no existe o está inactivo es
+   `NIVEL_DESCONOCIDO`; un nivel bajo un estante que no es el suyo es `NIVEL_EN_OTRO_ESTANTE`.
+2. El layout no agrega elementos: un estante, pasillo o zona no registrado es
+   `ESTANTE_DESCONOCIDO`, `PASILLO_DESCONOCIDO` o `ZONA_DESCONOCIDA`.
+3. Cada estante (su caja en planta, considerando `rotacion`) y su altura total quedan dentro de
    `almacen.largo × ancho × alto` (`FUERA_DE_LIMITES`).
-3. Ningún par de estantes se solapa (intersección de cajas AABB en planta con área > 0)
+4. Ningún par de estantes se solapa (intersección de cajas AABB en planta con área > 0)
    (`SOLAPE_ESTANTES`).
-4. Validación estructural Pydantic del JSON (tipos, medidas > 0).
+5. Validación estructural Pydantic del JSON (tipos, medidas > 0, ids únicos, referencias internas).
 
-Reglas adicionales (P-15) que generan **advertencias no bloqueantes** (`advertencias`, no
-`errores`): estante que no toca su pasillo (`ESTANTE_SIN_PASILLO`) y pasillo más angosto que
+**Solo** estos nueve códigos y las fallas de esquema bloquean (decisión C-02, 2026-12-16). Todo lo
+demás genera **advertencias no bloqueantes** (`advertencias`, no `errores`; P-15): estante que no
+toca su pasillo (`ESTANTE_SIN_PASILLO`), pasillo más angosto que
 `configuracion.ancho_min_pasillo_m` (por defecto 2,5 m, configurable por el admin, P-20;
-`PASILLO_ANGOSTO`). No impiden publicar.
+`PASILLO_ANGOSTO`), entrada en el interior del almacén y no en su borde
+(`ENTRADA_FUERA_DE_PERIMETRO`) y pasillo o zona fuera de la planta (`PASILLO_FUERA_DE_LIMITES`,
+`ZONA_FUERA_DE_LIMITES`). No impiden publicar. Mensajes y fórmulas: specs/almacen-3d.md, sección 4.
 
 **Justificación.** Indicador I7: 100 % de las ubicaciones representadas en su posición correcta;
 un nivel faltante o duplicado engaña al operario.
@@ -369,14 +375,15 @@ BD en `tests/test_layout_validacion.py`). Se ejecuta al proponer (para guardar `
 Al publicar un borrador inválido la versión publicada no cambia (AC-51).
 
 **Layout desactualizado (AC-55, P-17, P-22).** Cada layout guarda `estructura_hash` (SHA-256 de
-zonas, pasillos, estantes y niveles con sus medidas, más las medidas y la entrada del almacén;
+zonas, pasillos, estantes y niveles con sus medidas y las capacidades (kg y m³) de los niveles, más
+las medidas y la entrada del almacén;
 **no** incluye inventario ni `configuracion`). El publicado está desactualizado si el hash de la
 estructura actual no coincide con el suyo o cambia el conjunto de niveles activos. En ese caso el
 admin ve el aviso `"Layout desactualizado: genera uno nuevo"` (`GET /almacen/layout/sincronizacion`).
 
-**Versiones archivadas (P-04, P-23, HU-40).** `GET /almacen/layout/versiones` y
-`GET /almacen/layout/{id}` muestran las versiones al admin en solo lectura; no se editan ni se
-restauran.
+**Versiones (P-04, P-23, HU-40).** `GET /almacen/layout/versiones` lista al admin la publicada,
+las archivadas y el borrador si existe (`version DESC`); `GET /almacen/layout/{id}` muestra
+cualquiera de ellas en solo lectura. Las archivadas no se editan ni se restauran.
 
 **Criterios de aceptación.** AC-43, AC-51, AC-54, AC-55, AC-68 (advertencias no bloqueantes),
 AC-69 (ancho mínimo configurable), AC-71 (desactualizado por niveles o hash).
@@ -469,14 +476,15 @@ reescribió aquí: los conflictos con acceptance-criteria.md los ajusta el anali
 | P-14 | Ruta más corta | Transitables: rectángulos de pasillo + franja libre desde la entrada; celdas bajo estantes bloqueadas; A* en grilla de 0,5 m. Sin camino: se resalta la ubicación sin ruta con el aviso `"No se encontró una ruta por los pasillos"`. | api.md (`/almacen/ruta`), architecture.md (ADR-08), skill `escena-3d-almacen`. |
 | P-15 | Validaciones extra del layout (**cambio**) | Advertencias no bloqueantes. El ancho mínimo de pasillo es configurable en `configuracion.ancho_min_pasillo_m` (antes `almacen`, movido por P-20; 2,5 m por defecto; retail con pasillos de 1,2 m no recibe advertencias falsas). | RN-10; data-model.md; api.md (`PUT /configuracion`); skill `escena-3d-almacen`. |
 | P-16 | Rotación | Clasificación ABC por **unidades salidas** (suma de `cantidad` de los movimientos SALIDA; decisión del director, 2026-12-15) en una ventana de 30 días configurable en `configuracion.ventana_rotacion_dias` (antes `almacen.dias_rotacion`, P-20); sin historial = clase C. A = 20 % superior de salidas, B = 30 % siguiente, C = resto. | data-model.md; herramienta MCP `rotacion_producto`; ranking de sugerencias. |
-| P-17 | Layout desactualizado | Desactualizado si cambia el conjunto de niveles activos o el `estructura_hash`. El hash incluye medidas del almacén y de la estructura (pasillos, estantes, niveles), no el inventario. | RN-10; data-model.md; `GET /almacen/layout/sincronizacion`. |
+| P-17 | Layout desactualizado | Desactualizado si cambia el conjunto de niveles activos o el `estructura_hash`. El hash incluye medidas del almacén y de la estructura (pasillos, estantes, niveles) y las capacidades (kg y m³) de los niveles (C-02), no el inventario. | RN-10; data-model.md; `GET /almacen/layout/sincronizacion`. |
 | P-18 | Ejemplo de la skill | El ejemplo pasa a `test_ac_26_alerta_bajo_minimo`. | Skill `escribir-pruebas`. |
 | P-19 | Editar/borrar movimientos (2026-12-15, #16 HU-12) | PUT, PATCH y DELETE sobre `/movimientos/{id}` responden 405; se prueba en `tests/test_movimientos.py`. Confirma P-06. | RN-04; api.md. |
 | P-20 | Tabla `configuracion` (2026-12-15, #39 HU-38, #40 HU-39; **reemplaza** la ubicación de P-10, P-15 y P-16) | Tabla de una sola fila (`id = 1` con CHECK), editable solo por admin: `factor_reposicion` numeric(5,2) default 2, CHECK >= 1; `ancho_min_pasillo_m` numeric(4,2) default 2,5, CHECK > 0; `ventana_rotacion_dias` smallint default 30, CHECK 1..365. Salen de `almacen`; `dias_rotacion` se renombra `ventana_rotacion_dias`. `GET`/`PUT /configuracion` solo admin (403 resto; 422 en español por rango). Se elimina `/configuracion/reposicion`. Los servicios leen la fila directamente. Reponer = `stock_minimo × factor_reposicion − stock_actual`. | data-model.md (`configuracion`, `almacen`); api.md; RN-06, RN-08, RN-10; architecture.md (ADR-14); MCP `rotacion_producto`. |
 | P-21 | SSE con polling de respaldo (2026-12-15, #34 HU-30; **reemplaza** P-02) | El 3D se actualiza por SSE en `GET /api/v1/almacen/eventos`. Polling de `GET /almacen/estado` cada 3 s **solo** mientras SSE no está disponible o falla; se apaga al reconectar. | api.md (SSE), architecture.md (3.4, ADR-05), skill `escena-3d-almacen`. AC-48 y AC-63 los ajusta el analista-pm. |
 | P-22 | `estructura_hash` y aviso (2026-12-15, #38 HU-37; precisa P-17) | Cada layout guarda el hash de zonas, pasillos, estantes y niveles con sus medidas (el arquitecto mantiene también medidas y entrada del almacén porque son los límites de RN-10). Si no coincide con la estructura actual, el admin ve `"Layout desactualizado: genera uno nuevo"`. | RN-10; data-model.md; api.md (`/almacen/layout/sincronizacion` con `mensaje`). |
-| P-23 | Versiones archivadas (2026-12-15, #41 HU-40) | `GET /almacen/layout/versiones` y `GET /almacen/layout/{id}` (reemplaza `/versiones/{id}`) muestran las versiones en solo lectura, solo admin. Confirma P-04. | api.md; RN-09. |
+| P-23 | Versiones archivadas (2026-12-15, #41 HU-40) | `GET /almacen/layout/versiones` lista la publicada, las archivadas y el borrador si existe, y `GET /almacen/layout/{id}` (reemplaza `/versiones/{id}`) muestra cualquiera en solo lectura, solo admin (precisado por C-02). Confirma P-04. | api.md; RN-09. |
 | P-24 | Consulta sin botones (2026-12-15, #37 HU-36, #12 HU-08) | Consulta ve el 3D y la disponibilidad sin botones de acción; el backend responde 403 si intenta una acción. Confirma RN-08. | api.md (matriz y nota de frontend); RN-08. |
 | P-25 | Ignorar sugerencia (2026-12-15, #26 HU-22) | La sugerencia se puede ignorar con `POST /ia/sugerencias/{id}/ignorar` (reemplaza `/descartar`; estado `descartada` pasa a `ignorada`). `ia_consultas.resultado_sugerencia` (`pendiente\|aceptada\|ignorada`, solo tipo sugerencia) registra el desenlace; aceptada = al confirmar el movimiento. Diseño del arquitecto. | data-model.md (`ia_consultas`, `sugerencias_ubicacion`); api.md; RN-07. |
 | P-26 | Ruta de corrección (2026-12-15, #17 HU-13) | La define el director: `POST /movimientos/{id}/corregir` (A S) crea el AJUSTE con `movimiento_ref_id = {id}` y `motivo`; reemplaza a `POST /movimientos/ajustes`. Un `{id}` inexistente da 404 (ya no hay 422 por "sin referencia"). | RN-12; api.md; AC-20, AC-21, AC-61, AC-62. |
+| C-02 | Contradicciones del layout 3D resueltas por el director (2026-12-16, PR 13; C1–C6 del arquitecto) | C1/C2: bloquean solo `NIVEL_FALTANTE`, `NIVEL_DUPLICADO`, `NIVEL_DESCONOCIDO`, `NIVEL_EN_OTRO_ESTANTE`, `ESTANTE_DESCONOCIDO`, `PASILLO_DESCONOCIDO`, `ZONA_DESCONOCIDA`, `FUERA_DE_LIMITES`, `SOLAPE_ESTANTES` y las fallas de esquema; el resto son advertencias, incluida la entrada en el interior. C3: `estructura_hash` incluye las capacidades de los niveles. C4: el nombre correcto es `configuracion_service.obtener_configuracion`. C5: el 403 al publicar usa `"Solo un administrador puede publicar el layout"`. C6: `/layout/versiones` lista la publicada, las archivadas y el borrador. Además, `GET /almacen/layout` se implementa en el PR 13. | RN-09, RN-10, P-17, P-23; acceptance-criteria.md (AC-51, AC-71); api.md; architecture.md (ADR-14); specs/almacen-3d.md. |
 | C-01 | Confirmaciones del director (2026-12-14) | Confirmados: cortes ABC de P-16 (A 20 %, B 30 %, C resto); `productos.stock_minimo` como `NUMERIC(14,3)`; ADR-15 (`GET /almacen/layout` → 200 `{publicado: false}` y `GET /almacen/ruta` → 200 `{encontrada: false, motivo: "sin_camino"}`); elementos [DERIVADO] AC-37, AC-41, AC-54, AC-55 y HU-37. | data-model.md, api.md, architecture.md (ADR-15), acceptance-criteria.md, backlog.md. |
