@@ -205,7 +205,8 @@ Un 405 fuera de `/movimientos` responde `{"detail": "Método no permitido"}`. Pa
 (AC-62) el backend expone `ajustado_por_id` (deshabilita "Corregir") y `GET /movimientos/{id}`; el texto de
 ayuda es del frontend. `ultimos_movimientos` de `GET /ubicaciones/niveles/{id}` ya devuelve `MovimientoOut`.
 Tras confirmar la transacción se publica el evento `inventario` (y `alerta_stock` si cambia el estado bajo
-mínimo) en el punto de extensión `app/core/eventos.py`; el SSE (`/almacen/eventos`) lo consumirá.
+mínimo) en el punto de extensión `app/core/eventos.py`; el SSE (`/almacen/eventos`) los consume
+(`app/core/bus_sse.py`).
 
 ## Alertas y dashboard (`routers/dashboard.py`)
 
@@ -313,6 +314,25 @@ pide modificar datos (AC-41). Cada llamada queda en `ia_consultas`.
 | GET | `/almacen/eventos` | A S O C | cabecera Authorization (el cliente usa `fetch` con streaming, no `EventSource`) | `200 text/event-stream`: `event: inventario` `data: {"niveles": [3, 8], "movimiento_id": 120}`; `event: alerta_stock` `data: {"producto_id": 5, "bajo_minimo": true}`; `event: layout` `data: {"version": 4}`; comentario `: ping` cada 25 s (AC-48) | 401 |
 | GET | `/almacen/buscar` | A S O C | `?q=` (SKU o nombre) | `200 [{producto: {id, sku, nombre}, niveles: [{nivel_id, estante_id, ruta, cantidad}]}]`; `[]` si no está en el almacén (AC-44) | 422 |
 | GET | `/almacen/ruta` | A S O C | `?nivel_id=&desde_nivel_id=` (opcional; por defecto la entrada) | `200 RutaOut {encontrada: bool, motivo: "ok" \| "sin_camino" \| "sin_layout", puntos: [[x, z], ...], longitud_m: number \| null, mensaje: str \| null}`. Con camino: `{encontrada: true, motivo: "ok", puntos: [...], longitud_m: 42.5, mensaje: null}`. Sin camino (P-14, AC-67): `{encontrada: false, motivo: "sin_camino", puntos: [], longitud_m: null, mensaje: "No se encontró una ruta por los pasillos"}`. Sin layout publicado (P-03, AC-74): `{encontrada: false, motivo: "sin_layout", puntos: [], longitud_m: null, mensaje: "Aún no hay un modelo 3D publicado. Un administrador debe revisar y publicar una propuesta."}` | 404 `"Nivel {id} no encontrado"` (o nivel no presente en el layout publicado); 422 parámetros inválidos |
+
+Precisiones del PR 14 (backend):
+- `GET /almacen/estado`: todos los niveles **activos** (también los vacíos, con carga 0 y `verde`),
+  ordenados por `nivel_id`; `carga_kg`, `carga_m3` y `ocupacion_pct` son números JSON (como en
+  `/ubicaciones/arbol`). Color y porcentaje salen de `ocupacion_service.calcular_ocupacion` (mismos
+  valores que `GET /ubicaciones/niveles/{id}`). Un número fijo de consultas (3), válido para ~2000
+  niveles. Los niveles inactivos no salen. `layout_version` es `null` mientras no haya layout publicado.
+- `GET /almacen/eventos`: responde `200` enseguida con el comentario `: conectado` (para que las
+  cabeceras lleguen aunque no haya eventos) y las cabeceras `Cache-Control: no-cache` y
+  `X-Accel-Buffering: no`; después, un `: ping` cada 25 s. Los comentarios (líneas que empiezan por
+  `:`) no son eventos: el cliente los ignora. Solo viajan `inventario`, `alerta_stock` y `layout`.
+  `401 {"detail": "No autenticado"}` sin token, con token inválido o vencido (antes de abrir el stream).
+- El servidor cierra el stream de un cliente que no consume (cola de 100 eventos llena); el cliente
+  reconecta y se resincroniza con un `GET /almacen/estado` (AC-63). No hay `id:` ni `Last-Event-ID`:
+  no se reenvían eventos perdidos.
+- El bus es **por proceso** (memoria): hoy un solo proceso uvicorn. Con varios workers/réplicas
+  habría que pasar a Redis o `LISTEN/NOTIFY`; hasta entonces el polling de respaldo cubre el hueco.
+- El stream no retiene sesión ni conexión de BD mientras está abierto (verificado con más clientes
+  SSE que el tamaño del pool).
 
 Precisiones del PR 13 (detalle en `specs/almacen-3d.md`): `errores` y `advertencias` son listas de
 `ProblemaLayout {codigo, mensaje, nivel_id, estante_id, pasillo_id, zona_id}` (ids en `null` si no

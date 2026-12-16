@@ -630,7 +630,16 @@ material y no recalcula umbrales (ADR-12). Las versiones archivadas se ven sin c
   Reconexión 1, 2, 5… máx. 30 s con una sola resincronización por `GET /almacen/estado`
   (`layout_version` decide si se reconstruye la escena, AC-75). Polling de 3 s **solo** con SSE
   caído (P-21).
-- nginx: `proxy_buffering off` y `proxy_read_timeout 1h` en `/api/v1/almacen/eventos`. La propuesta
+- Servidor (`app/core/bus_sse.py`, `routers/almacen_vivo.py`): al conectar envía `: conectado` y
+  luego `: ping` cada 25 s; cabeceras `Cache-Control: no-cache` y `X-Accel-Buffering: no`. Los
+  servicios publican desde hilos del threadpool, así que el bus entrega al event loop con
+  `call_soon_threadsafe`, con una cola de 100 eventos por cliente; si se llena, se cierra ese stream
+  y el cliente reconecta y resincroniza (AC-63). El stream no usa sesión de BD (FastAPI 0.115 cierra
+  las dependencias con `yield` antes de enviar el cuerpo; hay una prueba que lo vigila). El bus es
+  por proceso: hoy `--workers 1`.
+- nginx: `proxy_buffering off`, `proxy_http_version 1.1`, `Connection ''` y `proxy_read_timeout 1h` en
+  `/api/v1/almacen/eventos`; `Cache-Control: no-cache` en `index.html` (también por el fallback de
+  React Router), sin tocar `/assets`. La propuesta
   (`/almacen/layout/propuesta`) ya tiene su `location` con 300 s, porque puede hacer dos llamadas al LLM.
 
 ## 11. Ruta más corta (PR 15, reglas ya fijadas)
