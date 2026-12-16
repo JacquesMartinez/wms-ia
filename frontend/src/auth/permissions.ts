@@ -1,7 +1,7 @@
 import type { Rol } from '../api/tipos'
 
 // Refleja la matriz de specs/api.md y business-rules.md.
-export type Permiso = 'usuarios' | 'movimientos' | 'revision3d' | 'almacen3d'
+export type Permiso = 'usuarios' | 'movimientos' | 'revision3d' | 'almacen3d' | 'disponibilidad' | 'historial' | 'corregir' | 'reportes'
 
 const MATRIZ: Record<Permiso, readonly Rol[]> = {
   usuarios: ['admin'],
@@ -11,6 +11,13 @@ const MATRIZ: Record<Permiso, readonly Rol[]> = {
   almacen3d: ['admin', 'supervisor', 'operario', 'consulta'],
   // RN-08: consulta no escribe; registrar movimientos es de admin, supervisor y operario.
   movimientos: ['admin', 'supervisor', 'operario'],
+  // Disponibilidad (AC-23, AC-29) e historial (AC-22, solo lectura): los cuatro roles.
+  disponibilidad: ['admin', 'supervisor', 'operario', 'consulta'],
+  historial: ['admin', 'supervisor', 'operario', 'consulta'],
+  // RN-12 / AC-21: solo el supervisor o el admin corrigen un movimiento (el operario y consulta reciben 403).
+  corregir: ['admin', 'supervisor'],
+  // Reportes: admin, supervisor y consulta; el operario no (GET /reportes/* -> 403).
+  reportes: ['admin', 'supervisor', 'consulta'],
 }
 
 export function puede(rol: Rol | undefined, permiso: Permiso): boolean {

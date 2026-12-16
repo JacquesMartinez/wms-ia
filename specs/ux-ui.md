@@ -1,4 +1,4 @@
-# UX/UI – pantallas Login, Dashboard, Usuarios, Asistente IA, Registrar movimiento, Almacén 3D y Revisión del modelo 3D
+# UX/UI – pantallas Login, Dashboard, Usuarios, Asistente IA, Registrar movimiento, Disponibilidad, Historial, Reportes, Almacén 3D y Revisión del modelo 3D
 
 Principios: operario de pie o con tablet, botones grandes (alto mínimo ~48 px), pocos clics,
 estados de carga, vacío y error en cada vista, mensajes del backend en español.
@@ -10,7 +10,8 @@ estados de carga, vacío y error en cada vista, mensajes del backend en español
 
 ## Rutas y menú
 - Sin sesión toda ruta redirige a `/login`. Rutas por rol según `src/auth/permissions.ts`; sin permiso se muestra "Acceso denegado" dentro del Layout.
-- Cabecera: nombre y rol del usuario, botón "Cerrar sesión". Enlaces "Dashboard", "Asistente IA" y "Almacén 3D" (todos; permiso `almacen3d`), "Registrar movimiento" (admin, supervisor, operario; consulta ve Acceso denegado por URL); "Revisión del modelo 3D" y "Usuarios" (solo admin).
+- Cabecera: en la primera fila el título, el nombre y rol del usuario y "Cerrar sesión"; debajo, el menú en una fila que se parte en dos si no cabe (el admin, con 9 entradas, ocupa una fila a 1440 px y dos a 1024 px o en tablet). Enlaces "Dashboard", "Disponibilidad", "Historial", "Asistente IA" y "Almacén 3D" (todos; permisos `disponibilidad`, `historial`, `almacen3d`), "Registrar movimiento" (admin, supervisor, operario; consulta ve Acceso denegado por URL), "Reportes" (admin, supervisor, consulta; el operario no, permiso `reportes`); "Revisión del modelo 3D" y "Usuarios" (solo admin).
+- Los errores de la API se muestran en español con `components/comun/mensajes.ts`: un 403 siempre es "No tienes permiso para realizar esta acción." (RN-08, AC-21); el resto muestra el `detail` del backend.
 
 ## Usuarios (solo admin)
 - Tabla (usuario, nombre, rol, activo, creado), filtros por rol y estado, paginación de 10 con Anterior/Siguiente.
@@ -67,3 +68,21 @@ estados de carga, vacío y error en cada vista, mensajes del backend en español
 - "Generar con IA": instrucciones opcionales (máx. 500) y "La IA está proponiendo el layout…" (puede tardar ~60 s); el 409 (ya hay borrador) y el 422 se muestran como alerta.
 - Versiones paginadas (10) con estado; al pulsar una se abre su detalle en solo lectura (`GET /almacen/layout/{id}`).
 - Tras generar, publicar o descartar se invalida `['layout']`.
+
+## Disponibilidad (los 4 roles; ruta `/disponibilidad`, HU-08, AC-23, AC-29; DIR-18)
+- Solo lectura: no hay ningún botón que cambie stock. Buscador siempre visible arriba (nombre o SKU, mínimo 2 caracteres, 300 ms de espera tras la última tecla o Enter), con campo de 56 px de alto para tablet.
+- `GET /stock/buscar?q=&limite=20`. Cada producto es una tarjeta con SKU, nombre, **Total** y una tabla de ubicaciones con la ruta "Zona A › Pasillo P2 › Estante E3 › Nivel 1" y la cantidad. Sin stock (`sin_stock`) muestra la insignia "Sin stock" y ninguna ubicación.
+- "Ver en 3D" (botón de 48 px) abre `/almacen/3d?niveles=1,15,...` con todos los niveles del producto (`rutaVer3D`, la misma función del Asistente IA).
+- Estados: inicial (instrucción), "Escribe al menos 2 caracteres", "Buscando…", sin coincidencias, error del servidor/403 en español. La consulta cuelga de `['stock']`, así que registrar o corregir un movimiento la refresca.
+
+## Historial de movimientos y corrección (los 4 roles ven; corrigen admin y supervisor; ruta `/historial`, HU-13, AC-20..AC-22, AC-61, AC-62; DIR-18)
+- `GET /movimientos` paginado de 15 (Anterior/Siguiente), orden del backend (fecha descendente). Columnas: fecha, tipo, producto (con el motivo si lo hay), cantidad, ubicación (origen/destino), usuario y, solo para admin y supervisor, Acción. Filtros: tipo, desde, hasta (días completos en la hora del navegador, enviados como instantes ISO) y producto (mismo buscador que Registrar movimiento, `producto_id`). Si "Desde" es posterior a "Hasta" se avisa y no se pide el rango (el backend daría 422). Vacío distingue "sin movimientos" de "sin movimientos con esos filtros".
+- "Corregir" (permiso `corregir`: admin y supervisor; operario y consulta ni siquiera ven la columna): no aparece en movimientos AJUSTE (AC-61, un ajuste no se ajusta; la fila indica "corrige #N"); sale deshabilitado con la explicación "Ya corregido por el ajuste #N. Solo se permite un ajuste por movimiento." si `ajustado_por_id` no es null.
+- Diálogo (`role="dialog"`): resumen del original (tipo, producto, cantidad, ubicación, fecha y usuario), el texto de ayuda de AC-62 ("El ajuste es siempre total ... Para cambiar una cantidad ("eran 8, no 10"), crea este ajuste total y luego registra un movimiento nuevo con la cantidad correcta"), motivo obligatorio de mínimo 3 caracteres (el botón "Crear ajuste total" se habilita al cumplirlo) y `POST /movimientos/{id}/corregir {motivo}` (sin cantidad, P-08).
+- Errores dentro del diálogo, que sigue abierto: 400 (ajuste de un AJUSTE, o el inverso viola RN-01/RN-03) y 409 (ya ajustado) con el `detail` del backend, 403 con el mensaje estándar, 422 como "motivo: ...".
+- Éxito: "se creó el ajuste y el stock quedó corregido" y el enlace "Registrar el movimiento correcto" (`/movimientos/nuevo`). Se invalida con `useInvalidarStock` (dashboard, stock, estado y detalle de niveles del 3D) y el propio historial.
+
+## Reportes (admin, supervisor, consulta; ruta `/reportes`, AC-30..AC-32, AC-56; DIR-18)
+- Permiso `reportes`; el operario ve Acceso denegado, no ve el enlace y no se hace ninguna petición (la API le daría 403).
+- Pestañas "Disponibilidad" y "Reposición". Cada una pide su JSON (`GET /reportes/{tipo}?formato=json`, siempre al abrir) y muestra "Generado: fecha" y una vista previa de las primeras 50 filas (con aviso si hay más). Disponibilidad: SKU, producto, categoría, ubicaciones con cantidad ("Sin stock" si no hay) y total. Reposición: stock actual, mínimo y cantidad a reponer, con la fórmula y el `factor`; sin filas muestra el `mensaje` del backend ("No hay productos para reponer").
+- Descargas "Descargar CSV", "Descargar Excel" y "Descargar PDF": `fetch` con `Authorization` y `Blob` (un enlace directo no lleva el token), nombre tomado de `Content-Disposition` (con `<tipo>.<ext>` de respaldo), botón con "Descargando…" y los demás deshabilitados durante la descarga, aviso "Descargado: nombre" y los errores (403, 422, 5xx) en español bajo los botones. Los filtros `categoria` y `zona_id` de la API no tienen control todavía.
