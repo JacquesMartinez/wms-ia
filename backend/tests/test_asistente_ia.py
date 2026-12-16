@@ -416,3 +416,55 @@ def test_cliente_rechaza_argumentos_de_herramienta_invalidos(monkeypatch):
     llm_falso(monkeypatch, lambda **_: SimpleNamespace(choices=[SimpleNamespace(message=mensaje)]))
     with pytest.raises(cliente.ErrorLLM):
         cliente.completar([{"role": "user", "content": "x"}])
+
+
+# --- Herramientas inexistentes, argumentos inválidos y errores que no salen al proveedor ---
+
+
+def _una_herramienta(nombre: str, argumentos: dict[str, Any]) -> tuple[Any, list[dict[str, Any]]]:
+    """LLM falso: pide una herramienta y, al recibir el resultado, responde con texto."""
+    vistos: list[dict[str, Any]] = []
+
+    def create(**kw: Any) -> Any:
+        if kw["messages"][-1]["role"] == "tool":
+            vistos.append(kw["messages"][-1])
+            return mock._respuesta("No pude consultarlo.")
+        return mock._respuesta(None, [mock._llamada(nombre, argumentos, 1)])
+
+    return create, vistos
+
+
+@pytest.mark.parametrize(
+    ("nombre", "argumentos"),
+    [
+        ("ejecutar_sql", {"sql": "DROP TABLE productos"}),
+        ("buscar_productos", {"texto": "x", "limite": "abc"}),
+        ("buscar_productos", {"texto": "x" * 101}),
+        ("movimientos_recientes", {"tipo": "BORRAR"}),
+    ],
+)
+def test_ac_40_herramienta_inexistente_o_argumentos_invalidos(
+    client, headers, db, filtro, monkeypatch, nombre, argumentos
+):
+    create, vistos = _una_herramienta(nombre, argumentos)
+    llm_falso(monkeypatch, create)
+    r = preguntar(client, headers, "consulta")
+    assert r.status_code == 200
+    registro = filas(db)[0].herramientas[0]
+    assert registro["nombre"] == nombre
+    assert registro["ok"] is False
+    assert registro["error"]  # el detalle queda solo en ia_consultas
+    assert vistos[0]["content"] == asistente_ia.MSG_HERRAMIENTA  # al LLM, un mensaje genérico
+    assert db.scalar(select(func.count()).select_from(Movimiento)) == 0
+    assert db.get(Producto, filtro[0].id) is not None
+
+
+def test_argumentos_json_invalidos_del_llm_dan_503_y_se_auditan(client, headers, db, monkeypatch):
+    llamada = SimpleNamespace(
+        id="1", function=SimpleNamespace(name="buscar_productos", arguments="{no es json")
+    )
+    mensaje = SimpleNamespace(content=None, tool_calls=[llamada])
+    llm_falso(monkeypatch, lambda **_: SimpleNamespace(choices=[SimpleNamespace(message=mensaje)]))
+    r = preguntar(client, headers, "hola")
+    assert r.status_code == 503
+    assert filas(db)[0].estado == "error"

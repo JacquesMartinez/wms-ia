@@ -277,7 +277,7 @@ de 20 por minuto se cuenta en `ia_consultas` (`tipo = 'chat'`, por usuario, últ
 rechazada con 429 no se audita. Si el proveedor falla, hay timeout (`LLM_TIMEOUT_S`) o devuelve un error: `503
 "El asistente no está disponible en este momento. Inténtelo de nuevo más tarde."` y la fila de `ia_consultas` queda con
 `estado = 'error'` y las herramientas que alcanzó a usar. Cada herramienta queda en `ia_consultas.herramientas` como
-`{nombre, argumentos, ok, duracion_ms}` (`ok = false` si falló; el LLM recibe el error y puede reintentar).
+`{nombre, argumentos, ok, duracion_ms}` (`ok = false` y `error` si falló; el LLM recibe solo un mensaje genérico y puede reintentar). `texto` y `sku` de las herramientas admiten máx. 100 caracteres.
 
 Garantías: ningún endpoint de IA escribe en `inventario` ni `movimientos` salvo `confirmar`, que es
 una acción explícita del usuario (RN-07). El chat responde que no puede ejecutar acciones si se le

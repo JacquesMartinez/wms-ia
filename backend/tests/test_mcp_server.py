@@ -338,3 +338,42 @@ def test_rotacion_producto_clasifica_por_unidades_no_por_numero_de_movimientos(
         5,
         "C",
     )  # por movimientos sería al revés
+
+
+def test_productos_bajo_minimo_no_escribe_aunque_falte_la_fila_de_configuracion(llamar, db, filtro):
+    from sqlalchemy import event, func, select
+
+    from app.models.configuracion import Configuracion
+
+    db.query(Configuracion).delete()
+    db.commit()
+    motor = db.get_bind()
+
+    def prohibido(*_: object) -> None:
+        raise AssertionError("la sesión del MCP no debe confirmar ni escribir")
+
+    event.listen(motor, "commit", prohibido)
+    event.listen(motor, "before_cursor_execute", _sin_escrituras, retval=False)
+    try:
+        r = llamar("productos_bajo_minimo")
+    finally:
+        event.remove(motor, "commit", prohibido)
+        event.remove(motor, "before_cursor_execute", _sin_escrituras)
+    assert r["factor"] == 2  # valor por defecto en memoria
+    assert r["productos"][0]["cantidad_sugerida"] == 28
+    assert db.scalar(select(func.count()).select_from(Configuracion)) == 0
+
+
+def _sin_escrituras(_c, _cur, sentencia, *_: object) -> None:
+    if sentencia.lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE")):
+        raise AssertionError(f"escritura desde el MCP: {sentencia[:60]}")
+
+
+def test_los_parametros_de_texto_tienen_longitud_maxima(mcp_bd):
+    async def largo() -> list[bool]:
+        async with Client(mcp) as cliente:
+            a = await cliente.call_tool("buscar_productos", {"texto": "x" * 101})
+            b = await cliente.call_tool("stock_producto", {"sku": "x" * 101})
+            return [a.is_error, b.is_error]
+
+    assert asyncio.run(largo()) == [True, True]

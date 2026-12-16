@@ -5,9 +5,10 @@ vive en `app/services/consultas_ia.py`; aquí solo se abre la sesión de solo le
 """
 
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import MCPServer
+from pydantic import Field
 
 from app.services import consultas_ia as q
 from mcp_server.db import sesion_lectura
@@ -18,17 +19,18 @@ mcp = MCPServer(
 )
 
 TipoMovimiento = Literal["ENTRADA", "SALIDA", "TRASLADO", "AJUSTE"]
+Texto = Annotated[str, Field(max_length=100)]
 
 
 @mcp.tool()
-def buscar_productos(texto: str, limite: int = 10) -> list[dict[str, Any]]:
+def buscar_productos(texto: Texto, limite: int = 10) -> list[dict[str, Any]]:
     """Busca productos activos por SKU o parte del nombre; devuelve stock total y mínimo."""
     with sesion_lectura() as db:
         return q.buscar_productos(db, texto, limite)
 
 
 @mcp.tool()
-def stock_producto(producto_id: int | None = None, sku: str | None = None) -> dict[str, Any]:
+def stock_producto(producto_id: int | None = None, sku: Texto | None = None) -> dict[str, Any]:
     """Cantidad total y ubicaciones exactas (con nivel_id) de un producto, por id o SKU."""
     with sesion_lectura() as db:
         return q.stock_producto(db, producto_id, sku)

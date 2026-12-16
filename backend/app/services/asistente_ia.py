@@ -91,12 +91,13 @@ async def _ejecutar(
 ) -> str:
     """Ejecuta una herramienta por MCP, la registra para la auditoría y devuelve su texto."""
     inicio = time.perf_counter()
-    ok, texto = True, ""
+    ok, texto, detalle = True, "", ""
     try:
         respuesta = await sesion.call_tool(llamada.nombre, llamada.argumentos)
         if respuesta.is_error:
             ok = False
-            texto = " ".join(getattr(b, "text", "") for b in respuesta.content) or MSG_HERRAMIENTA
+            detalle = " ".join(getattr(b, "text", "") for b in respuesta.content)
+            texto = MSG_HERRAMIENTA  # el detalle técnico no sale hacia el proveedor externo
         else:
             datos = datos_de_llamada(respuesta)
             texto = json.dumps(datos, ensure_ascii=False)
@@ -105,15 +106,16 @@ async def _ejecutar(
                     resultado.nivel_ids.append(nivel)
     except Exception as error:  # noqa: BLE001 - el LLM recibe el fallo y puede reintentar
         logger.warning("Fallo la herramienta %s: %s", llamada.nombre, error)
-        ok, texto = False, MSG_HERRAMIENTA
-    resultado.herramientas.append(
-        {
-            "nombre": llamada.nombre,
-            "argumentos": llamada.argumentos,
-            "ok": ok,
-            "duracion_ms": int((time.perf_counter() - inicio) * 1000),
-        }
-    )
+        ok, texto, detalle = False, MSG_HERRAMIENTA, f"{type(error).__name__}: {error}"
+    registro = {
+        "nombre": llamada.nombre,
+        "argumentos": llamada.argumentos,
+        "ok": ok,
+        "duracion_ms": int((time.perf_counter() - inicio) * 1000),
+    }
+    if not ok:
+        registro["error"] = detalle[:500]  # solo en ia_consultas
+    resultado.herramientas.append(registro)
     return texto
 
 

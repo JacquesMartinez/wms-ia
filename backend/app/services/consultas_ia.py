@@ -33,6 +33,7 @@ from app.services.rutas import rutas_niveles
 LIMITE_MAXIMO = 50
 DIAS_MAXIMOS = 90
 VENTANA_POR_DEFECTO = 30
+FACTOR_POR_DEFECTO = Decimal(2)
 PCT_CLASE_A = Decimal("0.2")
 PCT_CLASE_B = Decimal("0.5")  # A (20 %) + B (30 %)
 NO_ENCONTRADO: dict[str, Any] = {"encontrado": False}
@@ -100,7 +101,10 @@ def stock_producto(db: Session, producto_id: int | None, sku: str | None) -> dic
 
 def productos_bajo_minimo(db: Session, limite: int = 50) -> dict[str, Any]:
     """Productos con stock total < stock_minimo y cantidad sugerida a reponer (RN-06)."""
-    reporte = reportes_service.reposicion(db)
+    fila = db.get(Configuracion, 1)  # lectura pura: si falta la fila, valor por defecto en memoria
+    reporte = reportes_service.reposicion(
+        db, fila.factor_reposicion if fila is not None else FACTOR_POR_DEFECTO
+    )
     return {
         "factor": _num(reporte.factor),
         "productos": [
