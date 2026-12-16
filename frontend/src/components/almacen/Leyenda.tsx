@@ -1,0 +1,29 @@
+import { COLOR_OCUPACION, COLOR_RESALTADO, COLOR_SIN_DATO } from '../../almacen3d/colores'
+
+const ITEMS = [
+  { color: COLOR_OCUPACION.verde, texto: 'Menos de 70 %' },
+  { color: COLOR_OCUPACION.amarillo, texto: '70 – 90 %' },
+  { color: COLOR_OCUPACION.rojo, texto: 'Más de 90 %' },
+  { color: COLOR_SIN_DATO, texto: 'Sin dato' },
+] as const
+
+/** Leyenda de colores de ocupación (RN-11); el contorno fucsia solo aparece si hay niveles resaltados. */
+export function Leyenda({ conResaltados }: { conResaltados: boolean }) {
+  return (
+    <ul aria-label="Leyenda de ocupación" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-700">
+      <li className="font-medium">Ocupación:</li>
+      {ITEMS.map((i) => (
+        <li key={i.texto} className="flex items-center gap-2">
+          <span aria-hidden="true" className="size-4 rounded border border-slate-400" style={{ backgroundColor: i.color }} />
+          {i.texto}
+        </li>
+      ))}
+      {conResaltados && (
+        <li className="flex items-center gap-2">
+          <span aria-hidden="true" className="size-4 rounded border-2" style={{ borderColor: COLOR_RESALTADO, backgroundColor: `${COLOR_RESALTADO}55` }} />
+          Resaltado
+        </li>
+      )}
+    </ul>
+  )
+}

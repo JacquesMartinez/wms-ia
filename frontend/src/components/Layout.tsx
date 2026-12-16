@@ -20,6 +20,11 @@ export function Layout() {
           <Link to="/asistente" className="rounded-lg px-4 py-3 hover:bg-slate-100">
             Asistente IA
           </Link>
+          {puede(usuario?.rol, 'almacen3d') && (
+            <Link to="/almacen/3d" className="rounded-lg px-4 py-3 hover:bg-slate-100">
+              Almacén 3D
+            </Link>
+          )}
           {puede(usuario?.rol, 'revision3d') && (
             <Link to="/almacen/revision" className="rounded-lg px-4 py-3 hover:bg-slate-100">
               Revisión del modelo 3D
