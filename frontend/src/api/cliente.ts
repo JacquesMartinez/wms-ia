@@ -40,6 +40,10 @@ export function extraerDetalle(cuerpo: unknown, status: number): string {
       return cuerpo.errores.map((e) => describir(e as ErrorCampo)).join('. ')
     }
     if ('detail' in cuerpo && typeof cuerpo.detail === 'string') return cuerpo.detail
+    // Publicar un layout inválido: detail = {mensaje, errores: [...]}.
+    if ('detail' in cuerpo && cuerpo.detail && typeof cuerpo.detail === 'object' && 'mensaje' in cuerpo.detail && typeof cuerpo.detail.mensaje === 'string') {
+      return cuerpo.detail.mensaje
+    }
   }
   return `Error ${status}`
 }
