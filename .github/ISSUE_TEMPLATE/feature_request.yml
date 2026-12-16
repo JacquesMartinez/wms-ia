@@ -1,0 +1,31 @@
+name: Funcionalidad
+description: Proponer una nueva funcionalidad
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: objetivo
+    attributes:
+      label: Objetivo
+      description: Qué problema resuelve y para quién.
+    validations:
+      required: true
+  - type: textarea
+    id: criterios
+    attributes:
+      label: Criterios de aceptación
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área
+      multiple: true
+      options: [backend, frontend, ia, devops, docs]
+  - type: input
+    id: spec
+    attributes:
+      label: Spec relacionada
+      placeholder: specs/...
