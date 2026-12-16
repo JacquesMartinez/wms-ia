@@ -289,7 +289,8 @@ describe('detalle del panel tras un corte (AC-75, AC-81)', () => {
     renderHook(usePanel, { wrapper: Envoltorio })
     await avanzar(0)
     const antes = detalles(fn)
-    await avanzar(INTERVALO_RESPALDO_MS)
+    // El margen cubre el aviso de la respuesta al componente, que llega justo después del sondeo.
+    await avanzar(INTERVALO_RESPALDO_MS + 100)
     expect(detalles(fn)).toBe(antes + 1)
     await avanzar(INTERVALO_RESPALDO_MS)
     expect(detalles(fn)).toBe(antes + 2)
