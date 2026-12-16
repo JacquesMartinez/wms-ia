@@ -1,4 +1,4 @@
-# UX/UI – pantallas Login, Dashboard, Usuarios, Asistente IA, Registrar movimiento, Disponibilidad, Historial, Reportes, Almacén 3D y Revisión del modelo 3D
+# UX/UI – pantallas Login, Dashboard, Usuarios, Asistente IA, Registrar movimiento, Disponibilidad, Historial, Reportes, Productos, Ubicaciones, Almacén 3D y Revisión del modelo 3D
 
 Principios: operario de pie o con tablet, botones grandes (alto mínimo ~48 px), pocos clics,
 estados de carga, vacío y error en cada vista, mensajes del backend en español.
@@ -7,7 +7,7 @@ estados de carga, vacío y error en cada vista, mensajes del backend en español
 - **Tokens** en `src/index.css` (`@theme` de Tailwind 4): superficies y tinta (`lienzo`, `linea`, `borde`, `tinta*`), `marca-*` (azul de los postes de una estantería: acciones, foco y selección), `viga` (naranja de las vigas: solo el logotipo, la ilustración del login y la posición actual del menú) y `noche*` (menú lateral).
 - **Verde, amarillo y rojo solo significan ocupación (RN-11) o estado** (éxito, aviso, error, stock bajo mínimo). Los tipos de movimiento usan otros tonos y siempre ícono + palabra. En el 3D se mantienen fucsia (búsqueda), cian (sugerencia de la IA), naranja (ruta) y azul (selección).
 - **Fuentes** servidas por la propia app (`@fontsource-variable`, sin pedir nada a terceros): Geist para la interfaz, Archivo ancha para los títulos de pantalla y Geist Mono para SKU y nombres de usuario. Íconos: `lucide-react`, siempre con texto o `aria-label`.
-- **Componentes base** en `src/components/ui`: `estilos.ts` (botones, campos y panel de 48 px), `Aviso` (error, éxito, información, alerta, ruta, resaltado), `Estados` (`Cargando`, `Vacio`), `EncabezadoPagina`, `Medidor` (barra de proporción; el valor siempre va escrito al lado), `Movimiento` (`InsigniaTipo`, `Recorrido`) y `Modal`. Las tablas usan la clase `.tabla`; las de movimientos añaden `.tabla-fichas` y por debajo de 1024 px muestran cada fila como una ficha, sin desplazarse a los lados. Una pantalla nueva parte de estos y no define colores propios.
+- **Componentes base** en `src/components/ui`: `estilos.ts` (botones, campos y panel de 48 px), `Aviso` (error, éxito, información, alerta, ruta, resaltado), `Estados` (`Cargando`, `Vacio`), `EncabezadoPagina`, `Medidor` (barra de proporción; el valor siempre va escrito al lado), `Movimiento` (`InsigniaTipo`, `Recorrido`), `Formulario` (`CampoTexto`, `CampoNumero`, `PieFormulario`) y `Modal`. Las tablas usan la clase `.tabla`; las de movimientos añaden `.tabla-fichas` y por debajo de 1024 px muestran cada fila como una ficha, sin desplazarse a los lados. Una pantalla nueva parte de estos y no define colores propios.
 - **Modal**: el foco entra al abrir, Tab no sale, Escape cierra (salvo mientras se guarda) y el foco vuelve a donde estaba.
 - Se respeta `prefers-reduced-motion`.
 
@@ -19,9 +19,9 @@ estados de carga, vacío y error en cada vista, mensajes del backend en español
 
 ## Rutas y menú
 - Sin sesión toda ruta redirige a `/login`. Rutas por rol según `src/auth/permissions.ts`; sin permiso se muestra "Acceso denegado" dentro del Layout.
-- **Menú lateral** (`src/components/nav`), con las entradas agrupadas: Inventario (Dashboard, Disponibilidad, Almacén 3D), Movimientos (Registrar movimiento, Historial), Análisis (Asistente IA, Reportes) y Administración (Revisión del modelo 3D, Usuarios). Un grupo sin entradas para el rol no se muestra. La pantalla actual lleva `aria-current="page"` y la marca naranja. Abajo, el nombre, el rol y "Cerrar sesión".
+- **Menú lateral** (`src/components/nav`), con las entradas agrupadas: Inventario (Dashboard, Disponibilidad, Almacén 3D), Movimientos (Registrar movimiento, Historial), Catálogo (Productos, Ubicaciones), Análisis (Asistente IA, Reportes) y Administración (Revisión del modelo 3D, Usuarios). Un grupo sin entradas para el rol no se muestra. La pantalla actual lleva `aria-current="page"` y la marca naranja. Abajo, el nombre, el rol y "Cerrar sesión".
 - Desde 1024 px el menú es fijo y se puede contraer a solo íconos ("Contraer menú" / "Expandir menú"); la elección se guarda en `localStorage` (`wms_menu`) y, sin elección, se contrae si la ventana mide menos de 1280 px. Por debajo de 1024 px es un cajón que abre "Abrir menú" y cierran la X, Escape, tocar fuera o elegir una entrada.
-- Enlaces "Dashboard", "Disponibilidad", "Historial", "Asistente IA" y "Almacén 3D" (todos; permisos `disponibilidad`, `historial`, `almacen3d`), "Registrar movimiento" (admin, supervisor, operario; consulta ve Acceso denegado por URL), "Reportes" (admin, supervisor, consulta; el operario no, permiso `reportes`); "Revisión del modelo 3D" y "Usuarios" (solo admin).
+- Enlaces "Dashboard", "Disponibilidad", "Historial", "Asistente IA" y "Almacén 3D" (todos; permisos `disponibilidad`, `historial`, `almacen3d`), "Registrar movimiento" (admin, supervisor, operario; consulta ve Acceso denegado por URL), "Reportes" (admin, supervisor, consulta; el operario no, permiso `reportes`); "Productos" (admin y supervisor, permiso `productos`); "Ubicaciones" (solo admin, permiso `ubicaciones`); "Revisión del modelo 3D" y "Usuarios" (solo admin).
 - Los errores de la API se muestran en español con `components/comun/mensajes.ts`: un 403 siempre es "No tienes permiso para realizar esta acción." (RN-08, AC-21); el resto muestra el `detail` del backend.
 
 ## Usuarios (solo admin)
@@ -99,3 +99,20 @@ estados de carga, vacío y error en cada vista, mensajes del backend en español
 - Permiso `reportes`; el operario ve Acceso denegado, no ve el enlace y no se hace ninguna petición (la API le daría 403).
 - Pestañas "Disponibilidad" y "Reposición". Cada una pide su JSON (`GET /reportes/{tipo}?formato=json`, siempre al abrir) y muestra "Generado: fecha" y una vista previa de las primeras 50 filas (con aviso si hay más). Disponibilidad: SKU, producto, categoría, ubicaciones con cantidad ("Sin stock" si no hay) y total. Reposición: stock actual, mínimo y cantidad a reponer, con la fórmula y el `factor`; sin filas muestra el `mensaje` del backend ("No hay productos para reponer").
 - Descargas "Descargar CSV", "Descargar Excel" y "Descargar PDF": `fetch` con `Authorization` y `Blob` (un enlace directo no lleva el token), nombre tomado de `Content-Disposition` (con `<tipo>.<ext>` de respaldo), botón con "Descargando…" y los demás deshabilitados durante la descarga, aviso "Descargado: nombre" y los errores (403, 422, 5xx) en español bajo los botones. Los filtros `categoria` y `zona_id` de la API no tienen control todavía.
+
+## Productos (admin y supervisor; ruta `/productos`, HU-05, HU-06, AC-07, AC-08, AC-11, AC-60)
+- Aquí se registra el catálogo. Operario y consulta ven Acceso denegado y no ven el enlace: consultan en Disponibilidad.
+- Tabla de 15 por página: nombre y SKU, categoría, medidas y peso, stock con su unidad ("Bajo mínimo" en rojo, según `bajo_minimo`), mínimo y acciones. En pantallas chicas se ocultan medidas, categoría y mínimo. Filtros: texto (SKU o nombre, 300 ms), categoría y estado (por defecto, Activos).
+- "Nuevo producto" y "Editar" usan el mismo formulario en una ventana modal: identificación, tamaño y peso de una unidad (muestra el volumen que ocupa) y control de stock. El SKU solo se pide al crear. Categoría y unidad son texto libre con sugerencias; las de categoría salen de `GET /productos/categorias`, para no escribir la misma de dos maneras. Al editar se envían solo los campos que cambiaron.
+- Errores dentro del formulario, sin perder lo escrito: 409 de SKU duplicado, 409 de capacidad con los niveles que se excederían (P-12) y 422 como "Campo: motivo".
+- Al crear: "registrado. Para darle stock, registra su entrada" con enlace a Registrar movimiento. El stock no se edita aquí (RN-04).
+- Desactivar o activar pide confirmación. Con stock no se ofrece desactivar: se explica que primero hay que registrar la salida.
+
+## Ubicaciones (solo admin; ruta `/ubicaciones`, HU-02, AC-09, AC-10, AC-55, AC-59)
+- Aquí se registra la estructura que usan movimientos, sugerencias y 3D: zona › pasillo › estante › nivel (`GET /ubicaciones/arbol`). Los demás roles ven Acceso denegado.
+- Arriba, los datos del almacén (nombre, medidas y posición de la entrada; `PUT /almacen`). Debajo, a la izquierda las zonas con sus pasillos y a la derecha el pasillo elegido con sus estantes; por debajo de 1024 px el detalle va debajo y elegir un pasillo lleva hasta él.
+- Cada estante lista sus niveles con alto, capacidad (kg y m³) y ocupación (color RN-11 del backend), del más alto al más bajo, como en el estante real. Un nivel inactivo lleva "Sin uso".
+- Cada elemento se agrega desde su padre. El formulario propone el código siguiente (P2 → P3) y las medidas del último hermano; en niveles, "Guardar y agregar otro" sigue con el número siguiente.
+- Un nivel se desactiva desde "Editar" ("Nivel en uso"). Los 409 (código repetido, capacidad por debajo de la carga, nivel con stock) salen dentro del formulario.
+- Eliminar pide confirmación; si el elemento tiene contenido, dice cuál y no ofrece el botón. Un nivel con movimientos responde "El nivel tiene movimientos; desactívelo en su lugar".
+- Si la estructura ya no coincide con el layout publicado (`/almacen/layout/sincronizacion`), un aviso ámbar enlaza a la Revisión del modelo 3D. Nada se publica solo (RN-09).
