@@ -9,7 +9,8 @@ export const RETRASO_BUSQUEDA_MS = 300
 const SIN_ITEMS: ResultadoBusqueda[] = []
 
 interface Props {
-  onElegir: (r: ResultadoBusqueda) => void
+  /** `termino` es el texto buscado: con él la página mantiene el resultado al día. */
+  onElegir: (r: ResultadoBusqueda, termino: string) => void
   /** La búsqueda terminó sin productos en el almacén: la página quita lo resaltado. */
   onSinResultados: () => void
   onLimpiar: () => void
@@ -46,7 +47,7 @@ export function BuscadorAlmacen({ onElegir, onSinResultados, onLimpiar, hayResal
     turno.current += 1
     setAbierta(false)
     setTexto(r.producto.nombre)
-    onElegir(r)
+    onElegir(r, termino)
   }
 
   function alEnviar(ev: FormEvent) {

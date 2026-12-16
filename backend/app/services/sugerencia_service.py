@@ -106,11 +106,11 @@ def _afinidad_abc(clase: str, accesibilidad: float, cercania_entrada: float) -> 
     return base if clase == "A" else (1 - base if clase == "C" else 0.5)
 
 
-def _cercania_entrada(candidatos: list[dict[str, Any]]) -> dict[int, float]:
+def _cercania_entrada(candidatos: list[dict[str, Any]]) -> dict[int, float | None]:
     """1 = el nivel más cerca de la entrada, 0 = el más lejos.
 
     Con layout publicado usa `distancia_entrada_m` (metros por los pasillos, P-14); un nivel sin
-    distancia (no se dibuja o no se llega) puntúa 0. Sin layout publicado, sustituto: posición del
+    distancia (no se dibuja o no se llega) da `None`. Sin layout publicado, sustituto: posición del
     nivel en el orden (zona, ruta), código más bajo = más cerca.
     """
     reales = {
@@ -121,7 +121,7 @@ def _cercania_entrada(candidatos: list[dict[str, Any]]) -> dict[int, float]:
     if reales:
         cerca, lejos = min(reales.values()), max(reales.values())
         return {
-            c["nivel_id"]: 0.0
+            c["nivel_id"]: None
             if c["nivel_id"] not in reales
             else (1.0 if lejos == cerca else 1 - (reales[c["nivel_id"]] - cerca) / (lejos - cerca))
             for c in candidatos
@@ -155,6 +155,8 @@ def rankear(
     for c in candidatos:
         acceso = 1.0 if maximo == minimo else 1 - (c["numero"] - minimo) / (maximo - minimo)
         entrada = cercania_entrada[c["nivel_id"]]
+        if entrada is None:  # sin ruta: el peor caso de su clase (la C prefiere lo lejano)
+            entrada = 1.0 if clase == "C" else 0.0
         libre = max(0.0, min(1.0, 1 - c["ocupacion_resultante_pct"] / 100))
         c["puntaje"] = round(
             PESO_ABC * _afinidad_abc(clase, acceso, entrada)

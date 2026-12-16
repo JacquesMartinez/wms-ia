@@ -63,6 +63,9 @@ export function RegistrarMovimientoPage() {
   const [pasando, setPasando] = useState<number | null>(null)
   const [fijado, setFijado] = useState<number | null>(null)
   const [confirmado, setConfirmado] = useState<{ nivelId: number; ruta: string; orden: number } | null>(null)
+  // Cada cambio del formulario invalida la sugerencia en curso: una respuesta tardía no se puede confirmar
+  // con datos que ya no están en pantalla (el movimiento es inmutable, RN-04).
+  const turno = useRef(0)
   const zonaSugerencias = useRef<HTMLDivElement>(null)
 
   const niveles = useNiveles()
@@ -82,12 +85,20 @@ export function RegistrarMovimientoPage() {
   const ocupado = registrar.isPending || sugerir.isPending || confirmar.isPending || ignorar.isPending
 
   function limpiarResultado() {
+    turno.current += 1
     setError(null)
     setExito(null)
     setSugerencia(null)
     setConfirmado(null)
     setPasando(null)
     setFijado(null)
+  }
+
+  /** Cambió la cantidad o el origen: lo sugerido antes ya no corresponde. */
+  function descartarSugerencia() {
+    turno.current += 1
+    setSugerencia(null)
+    setConfirmado(null)
   }
 
   const sugeridos = useMemo(() => {
@@ -140,9 +151,16 @@ export function RegistrarMovimientoPage() {
   function alSugerir() {
     if (!producto) return
     limpiarResultado()
+    const mio = turno.current
     sugerir.mutate(
       { producto_id: producto.id, cantidad: qty, ...(tipo === 'TRASLADO' ? { origen_nivel_id: Number(origen) } : {}) },
-      { onSuccess: setSugerencia, onError: (e) => setError(msg(e)) },
+      {
+        onSuccess: (s) => {
+          if (mio === turno.current) setSugerencia(s)
+          else setError('Cambiaste los datos mientras la IA respondía. Vuelve a pedir la sugerencia.')
+        },
+        onError: (e) => setError(msg(e)),
+      },
     )
   }
 
@@ -214,8 +232,7 @@ export function RegistrarMovimientoPage() {
               value={cantidad}
               onChange={(e) => {
                 setCantidad(e.target.value)
-                setSugerencia(null)
-                setConfirmado(null)
+                descartarSugerencia()
               }}
               className="min-h-12 w-full rounded-lg border border-slate-300 p-3 text-lg"
             />
@@ -228,8 +245,7 @@ export function RegistrarMovimientoPage() {
               valor={origen}
               onCambio={(v) => {
                 setOrigen(v)
-                setSugerencia(null)
-                setConfirmado(null)
+                descartarSugerencia()
               }}
               cargando={stock.isFetching}
             />
