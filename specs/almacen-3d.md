@@ -678,3 +678,22 @@ aplicada en los PR 11 y 12).
 | `estructura_hash` | zonas, pasillos, estantes y niveles con medidas; se guarda al generar | + medidas y entrada del almacén, solo niveles activos con capacidades, sin `configuracion`; se recalcula al editar y publicar (sección 5) | data-model.md, P-22 |
 | Respuesta del LLM | el layout completo en JSON | solo posiciones; el backend ensambla medidas y niveles desde la BD (P-13) | este documento, AC-54 |
 | Aviso de desactualizado | "Layout desactualizado: genera uno nuevo" + botón "Generar con IA" | mismo texto exacto en `mensaje`; la UI la define ux-ui en el PR 14 | api.md, AC-55 |
+
+## 15. Notas de implementación del PR 13 (decisiones no especificadas antes)
+
+- `normalizar(layout, estructura, version=None)` recibe la versión del registro; `zona_id` y
+  `pasillo_id` solo se reescriben desde la BD si el destino existe en el propio layout (así el
+  `LayoutOut` guardado nunca tiene referencias colgantes).
+- `layout_service.crear_borrador(db, usuario, layout, *, origen, ia_consulta_id=None, estructura=None)`
+  es la función común de la API y del seed; `estructura` evita releerla (y fija el hash) cuando ya se leyó.
+- `cliente.completar(..., respuesta_json=True)` envía `response_format={"type": "json_object"}`; el
+  prompt del LLM lleva la estructura sin `nombre` ni capacidades y escapa `<` como `<`.
+- Respuestas inválidas del LLM se auditan con los códigos `JSON_INVALIDO` y `RESPUESTA_INVALIDA`
+  (además de los de `validar_layout`) en `errores_por_intento`.
+- El 403 de `POST /almacen/layout/borrador/publicar` con el mensaje de RN-09 lo dan supervisor y
+  operario; el rol `consulta` recibe el genérico porque la guardia global de RN-08 (escrituras) lo
+  rechaza antes (`test_ac_04_consulta_no_escribe_en_ninguna_ruta` exige ese texto en toda escritura).
+- `seed.asegurar_layout` se puede llamar sola; `python -m app.seed` sigue abortando en una BD con
+  datos que el seed no creó (zonas A/C con movimientos ajenos), como antes.
+- Pendiente para el PR 15: la distancia real a la entrada en el ranking de `sugerencia_service` y en
+  `niveles_disponibles` necesita el A* de `ruta_service`; en el PR 13 se mantiene el sustituto.

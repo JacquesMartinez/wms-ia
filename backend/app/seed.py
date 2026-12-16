@@ -421,9 +421,7 @@ def _admin_publicador(db: Session) -> Usuario | None:
     if demo is not None and demo.rol == "admin" and demo.activo:
         return demo
     return db.scalar(
-        select(Usuario)
-        .where(Usuario.rol == "admin", Usuario.activo.is_(True))
-        .order_by(Usuario.id)
+        select(Usuario).where(Usuario.rol == "admin", Usuario.activo.is_(True)).order_by(Usuario.id)
     )
 
 
@@ -433,7 +431,9 @@ def asegurar_layout(db: Session, resumen: Resumen) -> None:
     if publicado is not None:
         estructura = consultas_ia.estructura_almacen(db)
         if calcular_estructura_hash(estructura) != publicado.estructura_hash:
-            resumen.avisos.append("El layout publicado está desactualizado respecto a la estructura")
+            resumen.avisos.append(
+                "El layout publicado está desactualizado respecto a la estructura"
+            )
         return
     if db.scalar(select(Modelo3D).where(Modelo3D.estado == "borrador")) is not None:
         resumen.avisos.append(
