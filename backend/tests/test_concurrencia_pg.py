@@ -24,11 +24,13 @@ from app.core.db import get_db
 from app.core.seguridad import crear_token, hashear_password
 from app.main import app
 from app.models.estante import Estante
+from app.models.ia_consulta import IaConsulta
 from app.models.inventario import Inventario
 from app.models.movimiento import Movimiento
 from app.models.nivel import Nivel
 from app.models.pasillo import Pasillo
 from app.models.producto import Producto
+from app.models.sugerencia import SugerenciaUbicacion
 from app.models.usuario import Usuario
 from app.models.zona import Zona
 
@@ -128,6 +130,35 @@ class Escenario:
         with self.fabrica() as db:
             fila = db.get(Inventario, (producto_id, nivel_id))
             return Decimal(0) if fila is None else fila.cantidad
+
+    def sugerencia(self, producto_id: int, niveles: list[int], cantidad: int = 5) -> int:
+        """Sugerencia pendiente con su consulta de IA (como la deja `sugerir`)."""
+        with self.fabrica() as db:
+            uid = db.scalar(select(Usuario.id))
+            consulta = IaConsulta(
+                usuario_id=uid, tipo="sugerencia", pregunta="x", proveedor="mock",
+                estado="ok", resultado_sugerencia="pendiente",
+            )  # fmt: skip
+            db.add(consulta)
+            db.flush()
+            sug = SugerenciaUbicacion(
+                producto_id=producto_id, cantidad=cantidad, usuario_id=uid, fuente="llm",
+                ia_consulta_id=consulta.id,
+                propuestas=[
+                    {"nivel_id": n, "ruta": "r", "orden": i, "justificacion": "j",
+                     "ocupacion_resultante_pct": 1.0}
+                    for i, n in enumerate(niveles, 1)
+                ],
+            )  # fmt: skip
+            db.add(sug)
+            db.commit()
+            return sug.id
+
+    def estado_sugerencia(self, sugerencia_id: int) -> tuple[str, str | None]:
+        with self.fabrica() as db:
+            s = db.get(SugerenciaUbicacion, sugerencia_id)
+            c = db.get(IaConsulta, s.ia_consulta_id)
+            return s.estado, c.resultado_sugerencia
 
     def movimientos(self) -> int:
         with self.fabrica() as db:
@@ -276,3 +307,45 @@ def test_dos_salidas_simultaneas_que_cruzan_el_minimo_publican_un_solo_evento(
         eventos._suscriptores.remove(sus)
     assert [s for s, _ in res] == [201, 201]
     assert avisos == [{"producto_id": p, "bajo_minimo": True}]
+
+
+# --- Sugerencias de ubicación (RN-07): confirmar / ignorar concurrentes ---
+
+
+def _confirmar(sid: int, nivel: int) -> tuple[str, dict]:
+    return f"/api/v1/ia/sugerencias/{sid}/confirmar", {"nivel_id": nivel}
+
+
+def _ignorar(sid: int) -> tuple[str, dict]:
+    return f"/api/v1/ia/sugerencias/{sid}/ignorar", {}
+
+
+def test_dos_confirmaciones_simultaneas_de_la_misma_sugerencia_crean_un_movimiento(
+    esc: Escenario,
+) -> None:
+    p, a, b = esc.producto("P"), esc.nivel(1), esc.nivel(2)
+    sid = esc.sugerencia(p, [a, b])
+    res = esc.en_paralelo([_confirmar(sid, a), _confirmar(sid, b)])
+    assert sorted(s for s, _ in res) == [201, 409]
+    assert "ya fue confirmada o ignorada" in next(c["detail"] for s, c in res if s == 409)
+    assert esc.movimientos() == 1
+    assert esc.cantidad(p, a) + esc.cantidad(p, b) == 5
+    assert esc.estado_sugerencia(sid) == ("confirmada", "aceptada")
+
+
+def test_confirmar_e_ignorar_simultaneos_dejan_un_estado_coherente_sin_interbloqueo(
+    esc: Escenario,
+) -> None:
+    p, a = esc.producto("P"), esc.nivel(1)
+    for _ in range(4):  # varias rondas para variar el orden de llegada
+        sid = esc.sugerencia(p, [a], cantidad=1)
+        antes = esc.movimientos()
+        res = esc.en_paralelo([_confirmar(sid, a), _ignorar(sid)])
+        codigos = {s for s, _ in res}
+        assert codigos in ({201, 409}, {200, 409}), res
+        estado, resultado = esc.estado_sugerencia(sid)
+        if estado == "confirmada":
+            assert resultado == "aceptada" and esc.movimientos() == antes + 1
+        else:
+            assert (estado, resultado) == ("ignorada", "ignorada")
+            assert esc.movimientos() == antes
