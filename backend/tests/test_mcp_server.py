@@ -55,12 +55,14 @@ def filtro(db: Session, crear_nivel, poner_stock) -> tuple[Producto, Nivel]:
     return producto, nivel
 
 
-def _salida(db: Session, producto: Producto, nivel: Nivel, usuario_id: int, dias: int = 1) -> None:
+def _salida(
+    db: Session, producto: Producto, nivel: Nivel, usuario_id: int, dias: int = 1, cantidad: int = 1
+) -> None:
     db.add(
         Movimiento(
             tipo="SALIDA",
             producto_id=producto.id,
-            cantidad=Decimal(1),
+            cantidad=Decimal(cantidad),
             origen_nivel_id=nivel.id,
             usuario_id=usuario_id,
             fecha=datetime.now(UTC) - timedelta(days=dias),
@@ -317,3 +319,22 @@ def test_estructura_almacen(llamar, db, filtro):
 
 def test_estructura_almacen_vacia(llamar):
     assert llamar("estructura_almacen") == {"almacen": None, "zonas": []}
+
+
+def test_rotacion_producto_clasifica_por_unidades_no_por_numero_de_movimientos(
+    llamar, db, crear_nivel, poner_stock, usuarios
+):
+    nivel = crear_nivel(capacidad_kg=10000, capacidad_m3=100)
+    grande = poner_stock(nivel, 1000, sku="UNO")  # 1 movimiento de 100 unidades
+    frecuente = poner_stock(nivel, 1000, sku="CINCO")  # 5 movimientos de 1 unidad
+    operario = usuarios["operario"].id
+    _salida(db, grande, nivel, operario, cantidad=100)
+    for _ in range(5):
+        _salida(db, frecuente, nivel, operario)
+    r_grande = llamar("rotacion_producto", producto_id=grande.id)
+    r_frecuente = llamar("rotacion_producto", producto_id=frecuente.id)
+    assert (r_grande["salidas_periodo"], r_grande["clase"]) == (100, "A")
+    assert (r_frecuente["salidas_periodo"], r_frecuente["clase"]) == (
+        5,
+        "C",
+    )  # por movimientos sería al revés

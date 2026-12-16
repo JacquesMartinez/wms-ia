@@ -193,8 +193,8 @@ def _ventana_dias(db: Session) -> int:
     return fila.ventana_rotacion_dias if fila is not None else VENTANA_POR_DEFECTO
 
 
-def _clase_abc(salidas: int, conteos: list[int]) -> str:
-    """A = 20 % superior de los productos con salidas, B = 30 % siguiente, C = resto (P-16)."""
+def _clase_abc(salidas: Decimal, conteos: list[Decimal]) -> str:
+    """A = 20 % superior (por unidades salidas) de los productos con salidas, B = 30 % siguiente, C = resto (P-16)."""
     if salidas <= 0 or not conteos:
         return "C"
     posicion = sum(1 for c in conteos if c > salidas)  # los empates comparten clase
@@ -204,23 +204,23 @@ def _clase_abc(salidas: int, conteos: list[int]) -> str:
 
 
 def rotacion_producto(db: Session, producto_id: int) -> dict[str, Any]:
-    """Clase ABC por número de salidas en la ventana `configuracion.ventana_rotacion_dias`."""
+    """Clase ABC por unidades salidas (suma de `cantidad` de SALIDA) en la ventana `configuracion.ventana_rotacion_dias`."""
     if db.get(Producto, producto_id) is None:
         return dict(NO_ENCONTRADO)
     ventana = _ventana_dias(db)
     desde = datetime.now(UTC) - timedelta(days=ventana)
     conteos = dict(
         db.execute(
-            select(Movimiento.producto_id, func.count())
+            select(Movimiento.producto_id, func.sum(Movimiento.cantidad))
             .where(Movimiento.tipo == "SALIDA", Movimiento.fecha >= desde)
             .group_by(Movimiento.producto_id)
         ).all()
     )
-    salidas = int(conteos.get(producto_id, 0))
+    salidas = Decimal(conteos.get(producto_id, 0))
     return {
         "producto_id": producto_id,
         "ventana_rotacion_dias": ventana,
-        "salidas_periodo": salidas,
+        "salidas_periodo": _num(salidas),  # unidades salidas en la ventana
         "clase": _clase_abc(salidas, list(conteos.values())),
     }
 

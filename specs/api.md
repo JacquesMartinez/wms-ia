@@ -366,8 +366,8 @@ debe decir que no hay información, AC-39).
 Detalles de implementación (PR 11): `ocupacion_nivel` incluye también `nivel_id`; `ocupacion_nivel`,
 `rotacion_producto` y `stock_producto` devuelven `{encontrado: false}` si el id o SKU no existe; `stock_producto` sin
 `producto_id` ni `sku` es un error de herramienta. `movimientos_recientes.tipo` es un enum (`ENTRADA`, `SALIDA`,
-`TRASLADO`, `AJUSTE`). `rotacion_producto` cuenta el **número de movimientos SALIDA** del producto en la ventana
-(frecuencia de despacho); la población del 20 %/30 % son los productos con al menos una salida y los empates
+`TRASLADO`, `AJUSTE`). `rotacion_producto` suma las **unidades salidas** (`cantidad` de los movimientos SALIDA) del producto en la
+ventana (decisión del director, 2026-12-15; `salidas_periodo` son unidades); la población del 20 %/30 % son los productos con al menos una salida y los empates
 comparten clase. `niveles_disponibles` solo considera niveles activos, ordena por número de nivel (más bajos
 primero), luego `ocupacion_resultante_pct` y `nivel_id`, y devuelve `distancia_entrada_m: null` hasta que exista un layout
 publicado (PR del almacén 3D); lanza error de herramienta si `cantidad <= 0` y `[]` si el producto no existe.
