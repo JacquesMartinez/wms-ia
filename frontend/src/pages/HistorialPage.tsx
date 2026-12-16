@@ -13,6 +13,7 @@ import { botonSecundario, campo } from '../components/usuarios/estilos'
 import { Paginacion } from '../components/usuarios/Paginacion'
 
 const TAMANO = 15
+const FECHA_MAXIMA = '9999-12-31'
 
 const SIN_FILTROS: FiltrosHistorial = { tipo: '', desde: '', hasta: '', productoId: null, pagina: 1, tamano: TAMANO }
 
@@ -24,7 +25,7 @@ export function HistorialPage() {
   const [producto, setProducto] = useState<ProductoBusqueda | null>(null)
   const [aCorregir, setACorregir] = useState<MovimientoHistorial | null>(null)
   const fechasInvertidas = filtros.desde !== '' && filtros.hasta !== '' && filtros.desde > filtros.hasta
-  const { data, isPending, isError, error } = useHistorial(fechasInvertidas ? { ...filtros, desde: '', hasta: '' } : filtros)
+  const { data, isPending, isError, isPlaceholderData, error } = useHistorial(fechasInvertidas ? { ...filtros, desde: '', hasta: '' } : filtros)
 
   const cambiar = (c: Partial<FiltrosHistorial>) => setFiltros((f) => ({ ...f, pagina: 1, ...c }))
   const hayFiltros = filtros.tipo !== '' || filtros.desde !== '' || filtros.hasta !== '' || filtros.productoId !== null
@@ -49,11 +50,11 @@ export function HistorialPage() {
         </label>
         <label className="text-sm">
           Desde
-          <input type="date" className={campo} value={filtros.desde} max={filtros.hasta || undefined} onChange={(e) => cambiar({ desde: e.target.value })} />
+          <input type="date" className={campo} value={filtros.desde} max={filtros.hasta || FECHA_MAXIMA} onChange={(e) => cambiar({ desde: e.target.value })} />
         </label>
         <label className="text-sm">
           Hasta
-          <input type="date" className={campo} value={filtros.hasta} min={filtros.desde || undefined} onChange={(e) => cambiar({ hasta: e.target.value })} />
+          <input type="date" className={campo} value={filtros.hasta} min={filtros.desde || undefined} max={FECHA_MAXIMA} onChange={(e) => cambiar({ hasta: e.target.value })} />
         </label>
         <button type="button" className={botonSecundario} onClick={limpiar} disabled={!hayFiltros}>
           Limpiar filtros
@@ -68,13 +69,13 @@ export function HistorialPage() {
           La fecha &quot;Desde&quot; no puede ser posterior a &quot;Hasta&quot;.
         </p>
       )}
-      {isPending && <p role="status" aria-busy="true" className="text-slate-500">Cargando historial…</p>}
+      {(isPending || isPlaceholderData) && <p role="status" aria-busy="true" className="text-slate-500">Cargando historial…</p>}
       {isError && (
         <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">
           {mensajeError(error)}
         </p>
       )}
-      {data && data.items.length === 0 && (
+      {data && !isPlaceholderData && data.items.length === 0 && (
         <p className="text-slate-600">{hayFiltros ? 'No hay movimientos con esos filtros.' : 'Aún no hay movimientos registrados.'}</p>
       )}
       {data && data.items.length > 0 && <TablaHistorial movimientos={data.items} puedeCorregir={puedeCorregir} onCorregir={setACorregir} />}

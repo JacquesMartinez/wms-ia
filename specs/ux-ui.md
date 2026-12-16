@@ -30,6 +30,7 @@ estados de carga, vacío y error en cada vista, mensajes del backend en español
 ## Asistente IA (todos los roles, ruta `/asistente`, HU-23/HU-24, AC-38..AC-41)
 - Chat con historial de la sesión (en memoria; se envían como máximo los últimos 10 mensajes en `historial`), campo de texto grande (máx. 1000 caracteres, contador) y botón Enviar de 48 px.
 - Estado vacío: tres preguntas de ejemplo como botones que se envían al pulsarlas.
+- La respuesta muestra negritas, listas, títulos y tablas de Markdown (`TextoFormateado`); HTML, enlaces e imágenes salen como texto.
 - Bajo cada respuesta: "Consulté: <herramientas>" (nombres sin repetir) y, si `nivel_ids` no está vacío, el botón "Ver en 3D".
 - "Ver en 3D" navega a `/almacen/3d?niveles=6,20` (los `nivel_ids` de la respuesta, ver "Almacén 3D"); el botón está siempre habilitado.
 - Estados: "Consultando el inventario…" mientras espera; 503 "El asistente no está disponible en este momento, intenta de nuevo"; 429 muestra el mensaje del backend; 401 cierra la sesión como en el resto de la app.

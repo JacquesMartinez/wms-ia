@@ -123,6 +123,16 @@ describe('HistorialPage', () => {
     })
   })
 
+  it('un año de 5 dígitos en la fecha no rompe la pantalla ni se envía', async () => {
+    iniciarSesion(usuario('consulta'))
+    const f = historial()
+    renderApp('/historial')
+    await screen.findByRole('table')
+    fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '20266-12-16' } })
+    expect(await screen.findByRole('table')).toBeInTheDocument()
+    expect(f.mock.calls.some((c) => String(c[0]).includes('hasta='))).toBe(false)
+  })
+
   it('avisa si "Desde" es posterior a "Hasta" sin pedir esas fechas', async () => {
     iniciarSesion(usuario('consulta'))
     const f = historial()

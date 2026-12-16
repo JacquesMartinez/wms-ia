@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { MIN_BUSQUEDA_STOCK, useBuscarStock, type StockProductoBuscado } from '../api/stock'
+import { LIMITE_BUSQUEDA_STOCK, MIN_BUSQUEDA_STOCK, useBuscarStock, type StockProductoBuscado } from '../api/stock'
 import { rutaVer3D } from '../almacen3d/niveles'
 import { mensajeError } from '../components/comun/mensajes'
 import { num } from '../components/dashboard/utils'
@@ -62,7 +62,8 @@ export function DisponibilidadPage() {
   const termino = texto.trim()
   const busqueda = useBuscarStock(consulta)
   const corto = termino.length > 0 && termino.length < MIN_BUSQUEDA_STOCK
-  const resultados = consulta === termino && busqueda.isSuccess ? busqueda.data : null
+  // isSuccess también es true con los datos provisionales de la búsqueda anterior: esos no son de este término.
+  const resultados = consulta === termino && busqueda.isSuccess && !busqueda.isPlaceholderData ? busqueda.data : null
 
   function enviar(e: FormEvent) {
     e.preventDefault()
@@ -103,6 +104,9 @@ export function DisponibilidadPage() {
             <TarjetaProducto key={r.producto.id} r={r} />
           ))}
         </ul>
+      )}
+      {!corto && resultados?.length === LIMITE_BUSQUEDA_STOCK && (
+        <p className="text-slate-600">Se muestran los primeros {LIMITE_BUSQUEDA_STOCK} productos. Escribe más letras o el SKU para acotar.</p>
       )}
     </section>
   )
