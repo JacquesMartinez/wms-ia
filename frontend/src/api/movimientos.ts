@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CLAVE_BUSQUEDA, CLAVE_ESTADO, CLAVE_NIVEL } from './almacen'
 import { apiFetch } from './cliente'
 import { CLAVE_DASHBOARD, type TipoMovimiento } from './dashboard'
 import type { Pagina } from './tipos'
@@ -54,6 +55,10 @@ export function useInvalidarStock() {
     Promise.all([
       qc.invalidateQueries({ queryKey: CLAVE_DASHBOARD }),
       qc.invalidateQueries({ queryKey: CLAVE_STOCK }),
+      // El visor 3D (también el de las sugerencias) debe ver el cambio de color sin esperar al SSE.
+      qc.invalidateQueries({ queryKey: CLAVE_ESTADO }),
+      qc.invalidateQueries({ queryKey: CLAVE_NIVEL }),
+      qc.invalidateQueries({ queryKey: CLAVE_BUSQUEDA }),
     ])
 }
 

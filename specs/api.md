@@ -205,7 +205,8 @@ Un 405 fuera de `/movimientos` responde `{"detail": "Método no permitido"}`. Pa
 (AC-62) el backend expone `ajustado_por_id` (deshabilita "Corregir") y `GET /movimientos/{id}`; el texto de
 ayuda es del frontend. `ultimos_movimientos` de `GET /ubicaciones/niveles/{id}` ya devuelve `MovimientoOut`.
 Tras confirmar la transacción se publica el evento `inventario` (y `alerta_stock` si cambia el estado bajo
-mínimo) en el punto de extensión `app/core/eventos.py`; el SSE (`/almacen/eventos`) lo consumirá.
+mínimo) en el punto de extensión `app/core/eventos.py`; el SSE (`/almacen/eventos`) los consume
+(`app/core/bus_sse.py`).
 
 ## Alertas y dashboard (`routers/dashboard.py`)
 
@@ -311,8 +312,28 @@ pide modificar datos (AC-41). Cada llamada queda en `ia_consultas`.
 | GET | `/almacen/layout/sincronizacion` | A | | `200 {publicado: bool, desactualizado: bool, niveles_faltantes: [id], niveles_sobrantes: [id], estructura_cambiada: bool, mensaje: str \| null}` (AC-55, HU-37; desactualizado si cambia el conjunto de niveles activos o el `estructura_hash`, sin contar inventario, P-17, P-22). Desactualizado: `mensaje = "Layout desactualizado: genera uno nuevo"` (texto exacto, el frontend lo muestra al admin como aviso en la vista 3D). Al día: `mensaje = null`. Sin publicada: `200 {publicado: false, desactualizado: true, ..., mensaje: "Aún no hay un modelo 3D publicado. Un administrador debe revisar y publicar una propuesta."}` (mismo criterio que `GET /almacen/layout`) | 403 |
 | GET | `/almacen/estado` | A S O C | | `200 EstadoOut {generado_en, layout_version: int \| null, niveles: [{nivel_id, carga_kg, carga_m3, ocupacion_pct, color}]}` (RN-11, AC-45; `layout_version` = versión publicada vigente, para la resincronización de AC-75) | |
 | GET | `/almacen/eventos` | A S O C | cabecera Authorization (el cliente usa `fetch` con streaming, no `EventSource`) | `200 text/event-stream`: `event: inventario` `data: {"niveles": [3, 8], "movimiento_id": 120}`; `event: alerta_stock` `data: {"producto_id": 5, "bajo_minimo": true}`; `event: layout` `data: {"version": 4}`; comentario `: ping` cada 25 s (AC-48) | 401 |
-| GET | `/almacen/buscar` | A S O C | `?q=` (SKU o nombre) | `200 [{producto: {id, sku, nombre}, niveles: [{nivel_id, estante_id, ruta, cantidad}]}]`; `[]` si no está en el almacén (AC-44) | 422 |
+| GET | `/almacen/buscar` | A S O C | `?q=` (SKU o nombre) | `200 [{producto: {id, sku, nombre}, niveles: [{nivel_id, estante_id, ruta, cantidad, en_layout}]}]`; `[]` si no está en el almacén (AC-44). `en_layout`: `false` si el layout publicado no dibuja ese nivel (sin layout publicado, todos `false`) | 401; 422 `q` ausente o de menos de 2 caracteres (`"La búsqueda requiere al menos 2 caracteres"`) |
 | GET | `/almacen/ruta` | A S O C | `?nivel_id=&desde_nivel_id=` (opcional; por defecto la entrada) | `200 RutaOut {encontrada: bool, motivo: "ok" \| "sin_camino" \| "sin_layout", puntos: [[x, z], ...], longitud_m: number \| null, mensaje: str \| null}`. Con camino: `{encontrada: true, motivo: "ok", puntos: [...], longitud_m: 42.5, mensaje: null}`. Sin camino (P-14, AC-67): `{encontrada: false, motivo: "sin_camino", puntos: [], longitud_m: null, mensaje: "No se encontró una ruta por los pasillos"}`. Sin layout publicado (P-03, AC-74): `{encontrada: false, motivo: "sin_layout", puntos: [], longitud_m: null, mensaje: "Aún no hay un modelo 3D publicado. Un administrador debe revisar y publicar una propuesta."}` | 404 `"Nivel {id} no encontrado"` (o nivel no presente en el layout publicado); 422 parámetros inválidos |
+
+Precisiones del PR 14 (backend):
+- `GET /almacen/estado`: todos los niveles **activos** (también los vacíos, con carga 0 y `verde`),
+  ordenados por `nivel_id`; `carga_kg`, `carga_m3` y `ocupacion_pct` son números JSON (como en
+  `/ubicaciones/arbol`). Color y porcentaje salen de `ocupacion_service.calcular_ocupacion` (mismos
+  valores que `GET /ubicaciones/niveles/{id}`). Un número fijo de consultas (3), válido para ~2000
+  niveles. Los niveles inactivos no salen. `layout_version` es `null` mientras no haya layout publicado.
+- `GET /almacen/eventos`: responde `200` enseguida con el comentario `: conectado` (para que las
+  cabeceras lleguen aunque no haya eventos) y las cabeceras `Cache-Control: no-cache` y
+  `X-Accel-Buffering: no`; después, un `: ping` cada 25 s. Los comentarios (líneas que empiezan por
+  `:`) no son eventos: el cliente los ignora. Solo viajan `inventario`, `alerta_stock` y `layout`.
+  `401 {"detail": "No autenticado"}` sin token, con token inválido o vencido (antes de abrir el stream).
+- El servidor cierra el stream de un cliente que no consume (cola de 100 eventos llena); el cliente
+  reconecta y se resincroniza con un `GET /almacen/estado` (AC-63). No hay `id:` ni `Last-Event-ID`:
+  no se reenvían eventos perdidos.
+- El bus es **por proceso** (memoria): hoy un solo proceso uvicorn. Con varios workers/réplicas
+  habría que pasar a Redis o `LISTEN/NOTIFY`: el polling de respaldo no cubre ese caso, porque está
+  apagado mientras el SSE siga conectado.
+- El stream no retiene sesión ni conexión de BD mientras está abierto (verificado con más clientes
+  SSE que el tamaño del pool).
 
 Precisiones del PR 13 (detalle en `specs/almacen-3d.md`): `errores` y `advertencias` son listas de
 `ProblemaLayout {codigo, mensaje, nivel_id, estante_id, pasillo_id, zona_id}` (ids en `null` si no
@@ -330,6 +351,34 @@ archivadas solo se consultan (P-23); la UI no ofrece editar ni publicar sobre el
 
 Ruta (P-14): A* sobre grilla de 0,5 m; transitables = rectángulos de pasillo del layout + franja
 libre desde la entrada; celdas bajo estantes bloqueadas.
+
+Precisiones del PR 15 (backend; geometría detallada en `specs/almacen-3d.md`, sección 11):
+- `GET /almacen/buscar`: reutiliza la búsqueda de productos (SKU o nombre, sin distinguir
+  mayúsculas, comodines como texto; no ignora acentos, igual que `GET /productos`). Solo productos
+  activos **con existencias** (`cantidad > 0`); máximo 20 productos (el límite se aplica después de
+  descartar los que no tienen stock). Niveles ordenados por zona, pasillo, estante y número. La
+  búsqueda **no depende del layout**: sin modelo 3D publicado igual dice dónde hay stock y el aviso
+  de "sin modelo 3D" lo da `GET /almacen/ruta` (`sin_layout`); `en_layout` (campo añadido al
+  contrato) deja al cliente resaltar solo lo que el 3D dibuja y avisar del resto (layout
+  desactualizado, P-17).
+- `GET /almacen/ruta`: orden de comprobaciones: 404 si `nivel_id` o `desde_nivel_id` no existen en
+  la BD; `200 sin_layout` si no hay layout publicado; 404 (mismo texto `"Nivel {id} no encontrado"`)
+  si existe pero el layout publicado no lo dibuja; después el cálculo. `nivel_id` es obligatorio
+  (`>= 1`, 422 si falta, no es entero o es menor que 1); `desde_nivel_id` es opcional (`>= 1`).
+- `puntos`: solo vértices `[x, z]` en metros, redondeados a 3 decimales. Sin `desde_nivel_id`, el
+  primer punto es **exactamente** la entrada del almacén; con él, el centro de la celda frente al
+  estante de `desde_nivel_id`. El último es el centro de la celda de pasillo frente al estante del
+  nivel (a 0,25 m de su cara). `longitud_m` = longitud de la polilínea de `puntos`, a 2 decimales.
+  Origen y destino en el mismo frente (p. ej. otro nivel del mismo estante): `puntos` con el mismo
+  punto dos veces y `longitud_m = 0` (el cliente no dibuja nada visible).
+- Todos los niveles de un estante comparten destino. Si la celda frente al centro del estante no es
+  alcanzable pero otra de la misma fila sí, la ruta termina en esa.
+- `niveles_disponibles` (MCP) y la sugerencia de ubicación: `distancia_entrada_m` son los metros por
+  los pasillos desde la entrada hasta el frente del nivel (mismo valor que `longitud_m` de la ruta),
+  calculados con **un solo recorrido** desde la entrada para todos los candidatos. `null` sin layout
+  publicado, o con layout para un nivel que no se dibuja o al que no se llega.
+- Rendimiento medido con un layout de 2000 niveles (420 x 100 m, 840 x 200 celdas): ruta de punta a
+  punta < 0,1 s; peor caso (sin camino tras recorrer 90 000 celdas) ~0,4 s.
 
 **Estados esperados del 3D: 200 con bandera, no errores (P-03, P-14).** "No hay layout publicado"
 y "no hay ruta" son situaciones normales del negocio, no fallos de la petición; por eso
@@ -386,8 +435,8 @@ Detalles de implementación (PR 11): `ocupacion_nivel` incluye también `nivel_i
 `TRASLADO`, `AJUSTE`). `rotacion_producto` suma las **unidades salidas** (`cantidad` de los movimientos SALIDA) del producto en la
 ventana (decisión del director, 2026-12-15; `salidas_periodo` son unidades); la población del 20 %/30 % son los productos con al menos una salida y los empates
 comparten clase. `niveles_disponibles` solo considera niveles activos, ordena por número de nivel (más bajos
-primero), luego `ocupacion_resultante_pct` y `nivel_id`, y devuelve `distancia_entrada_m: null` hasta que exista un layout
-publicado (PR del almacén 3D); lanza error de herramienta si `cantidad <= 0` y `[]` si el producto no existe.
+primero), luego `ocupacion_resultante_pct` y `nivel_id`, y devuelve `distancia_entrada_m` en metros por los pasillos (P-14) cuando hay un
+layout publicado y `null` si no lo hay (PR 15); lanza error de herramienta si `cantidad <= 0` y `[]` si el producto no existe.
 `productos_bajo_minimo` reutiliza la lógica del reporte de reposición (`factor` de `configuracion`).
 
 No existen herramientas de escritura, ni `ejecutar_sql`, ni herramientas que publiquen layouts.

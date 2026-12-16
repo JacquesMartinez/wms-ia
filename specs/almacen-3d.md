@@ -501,7 +501,7 @@ Orden: zonas, pasillos de cada zona y estantes de cada pasillo por `id` ascenden
 
 Garantías: dentro de cada fila los estantes quedan separados `SEP`; las bandas no se superponen en
 z; las zonas no se superponen en x; cada estante toca su pasillo; la franja `x ∈ [0, 2]` queda libre
-y todos los pasillos empiezan en su borde (`x = 2` en la primera zona y contiguos entre zonas), así
+(2,5 para la ruta: ver sección 11) y todos los pasillos empiezan en su borde (`x = 2` en la primera zona y contiguos entre zonas), así
 que la ruta del PR 15 llega a cualquier pasillo desde una entrada en la pared `x = 0`. Si la
 estructura no cabe (`x0` final > largo, `Z` > ancho o niveles más altos que el almacén), el layout se
 genera igual y `validar_layout` informa `FUERA_DE_LIMITES` (p. ej. con `seed --volumen`). Si la
@@ -630,18 +630,75 @@ material y no recalcula umbrales (ADR-12). Las versiones archivadas se ven sin c
   Reconexión 1, 2, 5… máx. 30 s con una sola resincronización por `GET /almacen/estado`
   (`layout_version` decide si se reconstruye la escena, AC-75). Polling de 3 s **solo** con SSE
   caído (P-21).
-- nginx: `proxy_buffering off` y `proxy_read_timeout 1h` en `/api/v1/almacen/eventos`. La propuesta
+- Servidor (`app/core/bus_sse.py`, `routers/almacen_vivo.py`): al conectar envía `: conectado` y
+  luego `: ping` cada 25 s; cabeceras `Cache-Control: no-cache` y `X-Accel-Buffering: no`. Los
+  servicios publican desde hilos del threadpool, así que el bus entrega al event loop con
+  `call_soon_threadsafe`, con una cola de 100 eventos por cliente; si se llena, se cierra ese stream
+  y el cliente reconecta y resincroniza (AC-63). El stream no usa sesión de BD (FastAPI 0.115 cierra
+  las dependencias con `yield` antes de enviar el cuerpo; hay una prueba que lo vigila). El bus es
+  por proceso: hoy `--workers 1`.
+- nginx: `proxy_buffering off`, `proxy_http_version 1.1`, `Connection ''` y `proxy_read_timeout 1h` en
+  `/api/v1/almacen/eventos`; `Cache-Control: no-cache` en `index.html` (también por el fallback de
+  React Router), sin tocar `/assets`. La propuesta
   (`/almacen/layout/propuesta`) ya tiene su `location` con 300 s, porque puede hacer dos llamadas al LLM.
 
-## 11. Ruta más corta (PR 15, reglas ya fijadas)
+## 11. Ruta más corta (PR 15, #30 y #32)
 
-P-14 y ADR-08: A* en `ruta_service.py` sobre grilla de 0,5 m; transitables = rectángulos de pasillo
-del layout publicado + franja libre desde la entrada; celdas bajo estantes bloqueadas; destino = la
-celda de pasillo frente al estante (frente según `rotacion`, sección 3.1). Respuesta siempre 200
-`RutaOut {encontrada, motivo: ok | sin_camino | sin_layout, puntos, longitud_m, mensaje}`.
-Definición de "franja libre" que propone este documento para el PR 15 (a confirmar allí): el
-rectángulo pegado a la pared de la entrada, a todo lo largo de esa pared, hasta el primer estante;
-con el generador determinista es `x ∈ [0, 2]`.
+P-14 y ADR-08: A* en `app/services/ruta_service.py` sobre grilla de 0,5 m. Respuesta siempre 200
+`RutaOut {encontrada, motivo: ok | sin_camino | sin_layout, puntos, longitud_m, mensaje}` (404 solo
+si el nivel no existe o el layout no lo dibuja). La grilla y el A* son funciones puras (sin BD);
+`calcular_ruta` / `distancias_entrada` leen el layout publicado.
+
+**Grilla.** `nx = ceil(largo / 0,5)`, `nz = ceil(ancho / 0,5)`; la celda `(i, j)` cubre
+`x ∈ [0,5 i, 0,5 (i+1)]`, `z ∈ [0,5 j, 0,5 (j+1)]`.
+1. **Transitable** si su **centro** cae en un rectángulo de pasillo (sección 3.1) o en la franja
+   libre.
+2. **Bloqueada** si comparte área con la huella (AABB, sección 3.1) de cualquier estante. Los
+   estantes mandan sobre pasillos y franja.
+3. **Franja libre** (definición fijada en este PR): rectángulo pegado a la pared del almacén más
+   cercana a la entrada (empate: `x = 0`, `x = largo`, `z = 0`, `z = ancho`), a todo lo largo de esa
+   pared y de profundidad hasta la cara más cercana a esa pared de **cualquier** estante. Con el
+   generador determinista y la entrada en `x = 0`: `x ∈ [0, 2,5]` (la holgura de 0,5 m antes de los
+   primeros estantes cuenta como libre). Un estante pegado a la pared de la entrada, en cualquier
+   parte, deja la franja con profundidad 0 y toda ruta sale `sin_camino`; el admin lo corrige con
+   el PUT del borrador.
+4. Movimiento en 8 direcciones (costo 1 o raíz de 2 celdas). **Sin cortar esquinas**: una diagonal
+   exige que sus dos celdas ortogonales sean transitables.
+
+**Origen y destino.**
+- Origen: la celda transitable que contiene la entrada (si cae en una arista, se prueban las
+  vecinas), o, con `desde_nivel_id`, la celda de frente de ese nivel. Sin celda transitable:
+  `sin_camino`.
+- Destino: la fila de celdas pegada a la cara frontal del estante (frente según `rotacion`, sección
+  3.1; fila desde el borde de la cara, sin dejar celdas bajo el estante), restringida a las
+  transitables. Se prefiere la celda frente al centro de la cara; si no se llega a ella se usa
+  otra de la fila. Sin celdas transitables en esa fila (frente a una pared, a otro estante o a
+  espacio fuera de pasillos): `sin_camino`.
+
+**Puntos.** El A* devuelve celdas; se convierten a centros de celda, se antepone la entrada exacta
+(si el origen es la entrada) y se **quitan los puntos alineados**, así `puntos` son solo los
+vértices. `longitud_m` es la longitud de esa polilínea (incluye el tramo entrada -> centro de su
+celda, de 0,35 m como máximo).
+
+**Conectividad del layout determinista (verificada).** Con la estructura del seed los 54 niveles
+son alcanzables desde la entrada (0, 12) con la definición literal, sin ninguna excepción: la franja
+`x ∈ [0, 2,5]` toca el inicio de todos los pasillos de la zona A (`x = 2`) y los pasillos de las
+zonas B y C continúan sin hueco los de la anterior (`x = 14,5` y `27`). `tests/test_ruta.py` lo
+comprueba para los 54 niveles y que ninguna ruta entra en la huella de un estante. Si la entrada
+está en otra pared, la franja no toca los pasillos y la ruta sale `sin_camino` (aviso, no error).
+
+**Distancia a la entrada.** `distancias_a_niveles` hace UN recorrido de Dijkstra desde la entrada y
+lee el costo de la celda de frente de cada nivel; coincide con `longitud_m` de `GET /almacen/ruta`.
+La usan `consultas_ia.candidatos_niveles` (`distancia_entrada_m` de la herramienta MCP
+`niveles_disponibles`) y el ranking de `sugerencia_service` (peso 0,2 de cercanía a la entrada sin
+cambios): con distancia real, cercanía = `1 - (d - d_min) / (d_max - d_min)` entre los candidatos
+con distancia (1 si todos igualan); un candidato sin distancia (no dibujado o sin camino) recibe el peor valor de su
+clase: 0 en A y B, 1 en C, que prefiere lo lejano. Sin layout publicado se
+conserva el sustituto por orden `(zona, ruta)`.
+
+**Rendimiento.** Bucles sobre índices planos y grilla con borde bloqueado. Layout de 2000 niveles
+(840 x 200 celdas, 5 ms de construcción): ruta típica < 0,1 s; peor caso sin camino (agota 90 000
+celdas) ~0,4 s. Las pruebas exigen < 1 s en ambos.
 
 ## 12. Conexión con la IA conversacional
 

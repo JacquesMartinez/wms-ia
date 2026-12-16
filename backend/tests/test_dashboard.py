@@ -51,9 +51,13 @@ def get(client, headers, ruta: str = D, rol: str = "consulta"):
 @pytest.fixture
 def eventos_capturados():
     recibidos: list[tuple[str, dict]] = []
-    eventos._suscriptores.append(lambda e, d: recibidos.append((e, d)))
+
+    def suscriptor(evento: str, datos: dict) -> None:
+        recibidos.append((evento, datos))
+
+    eventos._suscriptores.append(suscriptor)
     yield recibidos
-    eventos._suscriptores.clear()
+    eventos._suscriptores.remove(suscriptor)  # solo el propio: el bus SSE también está suscrito
 
 
 # --- AC-24: ocupación general y por zona ---
