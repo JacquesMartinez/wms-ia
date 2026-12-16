@@ -10,8 +10,8 @@ Si una corrida se interrumpe, la siguiente retoma los movimientos que faltan (ca
 su índice en el plan: "Seed demo #00012: ..."). Si la BD tiene zonas A/B/C o SKU demo que el seed
 no creó, aborta sin escribir nada.
 
-TODO (PR 13, tabla de layouts): publicar aquí el layout 3D generado con el generador
-determinista a partir de `geometria_demo()`. La tabla aún no existe y este script no la crea.
+Al final publica el layout 3D inicial con el generador determinista (sin LLM; specs/almacen-3d.md,
+sección 8): si ya hay uno publicado no hace nada.
 """
 
 import argparse
@@ -30,6 +30,7 @@ from app.core.seguridad import hashear_password
 from app.models.almacen import Almacen
 from app.models.configuracion import Configuracion
 from app.models.estante import Estante
+from app.models.modelo3d import Modelo3D
 from app.models.movimiento import Movimiento
 from app.models.nivel import Nivel
 from app.models.pasillo import Pasillo
@@ -40,7 +41,9 @@ from app.schemas.movimientos import EntradaCreate, SalidaCreate, TrasladoCreate
 from app.seed_catalogo import PRODUCTOS, USUARIOS_DEMO, ZONAS
 from app.seed_plan import OBJETIVOS, Evento, NivelSim, Plan, ProdSim
 from app.seed_verificacion import ConflictoSeed, conflictos_productos, conflictos_zona
-from app.services import movimiento_service
+from app.services import consultas_ia, layout_service, movimiento_service
+from app.services.layout_generador import generar_determinista
+from app.services.layout_validacion import calcular_estructura_hash
 
 SEMILLA = 20261215
 PASILLOS_POR_ZONA = 2
@@ -65,26 +68,6 @@ class Resumen:
     def sumar(self, clave: str, n: int = 1) -> None:
         if n:
             self.creados[clave] = self.creados.get(clave, 0) + n
-
-
-# --- Geometría del almacén demo (para el layout futuro, RN-10) ---
-
-
-def geometria_demo() -> dict[tuple[str, str, str], tuple[float, float, float, float]]:
-    """Rectángulo (x0, z0, x1, z1) en metros de cada estante demo; el origen es la entrada.
-
-    Cada zona ocupa una franja de 12,5 m en X desde x = 2; los dos pasillos de la zona van a
-    z = 5 y z = 15 (calle de 3 m); 3 estantes de 3,5 × 1,0 m separados 0,5 m. Todo cabe en
-    40 × 25 m y nada se solapa; la entrada (0, 12) queda libre.
-    """
-    rectangulos = {}
-    for zi, (zona, *_resto) in enumerate(ZONAS):
-        for pi in range(PASILLOS_POR_ZONA):
-            for ei in range(ESTANTES_POR_PASILLO):
-                x0 = 2.0 + 12.5 * zi + 4.0 * ei
-                z0 = 5.0 + 10.0 * pi
-                rectangulos[(zona, f"P{pi + 1}", f"E{ei + 1}")] = (x0, z0, x0 + 3.5, z0 + 1.0)
-    return rectangulos
 
 
 # --- Usuarios, almacén y estructura ---
@@ -429,6 +412,51 @@ def verificar_conflictos(db: Session, volumen: _DatosVolumen | None) -> None:
         )
 
 
+# --- Layout 3D inicial (cierra el pendiente de #45) ---
+
+
+def _admin_publicador(db: Session) -> Usuario | None:
+    """El usuario demo `admin` si es admin activo; si no, el primer admin activo por id."""
+    demo = db.scalar(select(Usuario).where(Usuario.username == "admin"))
+    if demo is not None and demo.rol == "admin" and demo.activo:
+        return demo
+    return db.scalar(
+        select(Usuario)
+        .where(Usuario.rol == "admin", Usuario.activo.is_(True))
+        .order_by(Usuario.id)
+    )
+
+
+def asegurar_layout(db: Session, resumen: Resumen) -> None:
+    """Publica el layout demo con las mismas funciones de la API. Idempotente."""
+    publicado = db.scalar(select(Modelo3D).where(Modelo3D.estado == "publicado"))
+    if publicado is not None:
+        estructura = consultas_ia.estructura_almacen(db)
+        if calcular_estructura_hash(estructura) != publicado.estructura_hash:
+            resumen.avisos.append("El layout publicado está desactualizado respecto a la estructura")
+        return
+    if db.scalar(select(Modelo3D).where(Modelo3D.estado == "borrador")) is not None:
+        resumen.avisos.append(
+            "Hay un borrador de layout sin publicar; el seed no publicó el layout demo"
+        )
+        return
+    admin = _admin_publicador(db)
+    if admin is None:
+        resumen.avisos.append("No hay un administrador activo; el seed no publicó el layout demo")
+        return
+    estructura = consultas_ia.estructura_almacen(db)
+    borrador = layout_service.crear_borrador(
+        db, admin, generar_determinista(estructura), origen="determinista", estructura=estructura
+    )
+    if not borrador.valido:
+        db.delete(borrador)
+        db.commit()
+        resumen.avisos.append("El layout generado no es válido (RN-10); el seed no lo publicó")
+        return
+    layout_service.publicar(db, admin)
+    resumen.sumar("layouts")
+
+
 def ejecutar(
     db: Session, *, volumen: float | None = None, ahora: datetime | None = None
 ) -> Resumen:
@@ -454,6 +482,7 @@ def ejecutar(
             zonas_producto=datos_volumen.zonas_producto, movimientos=datos_volumen.movimientos,
             bajos=max(5, len(datos_volumen.filas) // 100), ahora=ahora, semilla=SEMILLA + 2,
         )  # fmt: skip
+    asegurar_layout(db, resumen)
     return resumen
 
 

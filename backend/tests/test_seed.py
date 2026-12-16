@@ -129,13 +129,80 @@ def test_seed_inventario_coincide_con_el_historial(sembrado: Session) -> None:
     assert {k: v for k, v in saldo.items() if v} == {k: v for k, v in real.items() if v}
 
 
-def test_geometria_demo_dentro_del_almacen_y_sin_solapes() -> None:
-    rects = list(seed.geometria_demo().values())
-    assert len(rects) == 18
-    assert all(0 <= x0 and x1 <= 40 and 0 <= z0 and z1 <= 25 for x0, z0, x1, z1 in rects)
-    for i, (ax0, az0, ax1, az1) in enumerate(rects):
-        for bx0, bz0, bx1, bz1 in rects[i + 1 :]:
-            assert ax1 <= bx0 or bx1 <= ax0 or az1 <= bz0 or bz1 <= az0
+def test_ac_43_layout_inicial_publicado_valido_con_el_100_por_ciento_de_los_niveles(
+    sembrado: Session,
+) -> None:
+    """Reemplaza a la geometría provisional: 18 estantes dentro del almacén, sin solapes (I7)."""
+    from app.models.modelo3d import Modelo3D
+    from app.schemas.layout import Layout
+
+    fila = sembrado.scalars(select(Modelo3D)).one()
+    assert (fila.version, fila.estado, fila.origen, fila.valido) == (
+        1,
+        "publicado",
+        "determinista",
+        True,
+    )
+    assert (fila.errores, fila.advertencias) == ([], [])
+    layout = Layout.model_validate(fila.layout)
+    assert len(layout.estantes) == 18
+    assert sorted(n.nivel_id for e in layout.estantes for n in e.niveles) == sorted(
+        sembrado.scalars(select(Nivel.id)).all()
+    )
+
+
+def test_layout_inicial_es_idempotente_y_queda_al_dia(db: Session) -> None:
+    from app.models.modelo3d import Modelo3D
+    from app.services import layout_service
+
+    seed.ejecutar(db)
+    seed.ejecutar(db)
+    assert _contar(db, Modelo3D) == 1
+    assert layout_service.sincronizacion(db).desactualizado is False
+
+
+def test_layout_inicial_usa_otro_admin_si_el_demo_no_es_admin(db: Session) -> None:
+    from app.models.modelo3d import Modelo3D
+
+    db.add(Usuario(username="admin", nombre="Otro", password_hash="x", rol="operario"))
+    db.add(Usuario(username="jefe", nombre="Jefe", password_hash="x", rol="admin"))
+    db.commit()
+    seed.ejecutar(db)
+    jefe = db.scalar(select(Usuario).where(Usuario.username == "jefe"))
+    assert db.scalars(select(Modelo3D)).one().publicado_por == jefe.id
+
+
+def test_layout_inicial_no_se_publica_si_hay_un_borrador(db: Session) -> None:
+    from app.models.modelo3d import Modelo3D
+    from app.services import layout_service
+
+    seed.ejecutar(db)
+    db.execute(update(Modelo3D).values(estado="archivado"))
+    db.commit()
+    admin = db.scalar(select(Usuario).where(Usuario.username == "admin"))
+    layout_service.proponer(db, admin)
+    resumen = seed.ejecutar(db)
+    assert any("borrador de layout sin publicar" in a for a in resumen.avisos)
+    assert [m.estado for m in db.scalars(select(Modelo3D).order_by(Modelo3D.id))] == [
+        "archivado",
+        "borrador",
+    ]
+
+
+def test_layout_inicial_no_se_publica_si_la_estructura_no_cabe(db: Session) -> None:
+    from app.models.almacen import Almacen
+    from app.models.modelo3d import Modelo3D
+
+    db.add(
+        Almacen(
+            id=1, nombre="Chico", largo_m=Decimal(30), ancho_m=Decimal(25), alto_m=Decimal(8),
+            entrada_x=Decimal(0), entrada_z=Decimal(12),
+        )
+    )  # fmt: skip
+    db.commit()
+    resumen = seed.ejecutar(db)
+    assert any("no es válido" in a for a in resumen.avisos)
+    assert _contar(db, Modelo3D) == 0
 
 
 def test_volumen_escalado_es_idempotente_y_no_rompe_reglas(db: Session) -> None:
