@@ -16,13 +16,13 @@ flowchart LR
 
     subgraph VPS["VPS Contabo"]
         subgraph EP["Easypanel - proyecto wms"]
-            subgraph WEB["wms-web (único con dominio público, HTTPS)"]
+            subgraph WEB["wms-web (dominio público, HTTPS)"]
                 NGINX["nginx:alpine, puerto 80<br/>estáticos de Vite + proxy /api/<br/>API_UPSTREAM resuelto cada 10 s<br/>/api/v1/almacen/eventos sin búfer, 1 h<br/>/almacen/layout/propuesta 300 s<br/>index.html sin caché"]
                 SPA["React 19 + Vite + TypeScript<br/>Tailwind, React Router, TanStack Query, Recharts<br/>almacen3d: three.js / R3F / drei"]
                 NGINX --- SPA
             end
 
-            subgraph API["wms-api (solo red interna, puerto 8000, 1 worker uvicorn)"]
+            subgraph API["wms-api (puerto 8000, 1 worker uvicorn; dominio solo para /docs)"]
                 ROUT["routers /api/v1<br/>JWT + require_roles + guardia RN-08"]
                 SERV["services<br/>movimiento, capacidad, ocupación, dashboard,<br/>reportes, layout, ruta (A*), búsqueda"]
                 BUS["core/eventos.py + core/bus_sse.py<br/>bus en memoria, cola de 100 por cliente<br/>SSE GET /almacen/eventos, ping cada 25 s"]

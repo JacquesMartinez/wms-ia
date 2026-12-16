@@ -8,8 +8,9 @@ Proyecto final de Tópicos Especiales II (UTP, 1GS-241), desarrollado por un hum
 
 ## Demo
 
-<!-- URL_DEMO -->
-**Demo en línea:** pendiente del despliegue.
+**Demo en línea:** https://wms-wms-web.og03j0.easypanel.host
+
+**Documentación de la API:** https://wms-wms-api.og03j0.easypanel.host/docs
 
 Usuarios demo (contraseñas públicas de demostración que crea el seed; no son secretos reales):
 
