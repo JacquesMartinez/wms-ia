@@ -5,8 +5,8 @@ import { DASH_VACIO, iniciarSesion, mockFetch, renderApp, usuario } from '../tes
 
 const BASE = ['Dashboard', 'Disponibilidad', 'Almacén 3D', 'Historial', 'Asistente IA']
 const MENU: Record<Rol, string[]> = {
-  admin: [...BASE, 'Registrar movimiento', 'Reportes', 'Revisión del modelo 3D', 'Usuarios'],
-  supervisor: [...BASE, 'Registrar movimiento', 'Reportes'],
+  admin: [...BASE, 'Registrar movimiento', 'Productos', 'Ubicaciones', 'Reportes', 'Revisión del modelo 3D', 'Usuarios'],
+  supervisor: [...BASE, 'Registrar movimiento', 'Productos', 'Reportes'],
   operario: [...BASE, 'Registrar movimiento'],
   consulta: [...BASE, 'Reportes'],
 }

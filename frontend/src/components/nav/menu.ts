@@ -1,5 +1,5 @@
 import {
-  Box, ChartColumn, History, LayoutDashboard, PackagePlus, PackageSearch, Sparkles, SquarePen, Users, type LucideIcon,
+  Box, ChartColumn, History, LayoutDashboard, PackagePlus, PackageSearch, Sparkles, SquarePen, Tags, Users, Warehouse, type LucideIcon,
 } from 'lucide-react'
 import type { Rol } from '../../api/tipos'
 import { puede, type Permiso } from '../../auth/permissions'
@@ -31,6 +31,13 @@ const MENU: GrupoMenu[] = [
     entradas: [
       { ruta: '/movimientos/nuevo', texto: 'Registrar movimiento', Icono: PackagePlus, permiso: 'movimientos' },
       { ruta: '/historial', texto: 'Historial', Icono: History, permiso: 'historial' },
+    ],
+  },
+  {
+    titulo: 'Catálogo',
+    entradas: [
+      { ruta: '/productos', texto: 'Productos', Icono: Tags, permiso: 'productos' },
+      { ruta: '/ubicaciones', texto: 'Ubicaciones', Icono: Warehouse, permiso: 'ubicaciones' },
     ],
   },
   {

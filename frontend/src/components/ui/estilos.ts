@@ -11,6 +11,8 @@ const boton = `${control} inline-flex shrink-0 items-center justify-center gap-2
 export const botonPrimario = `${boton} bg-marca-600 text-white enabled:hover:bg-marca-700`
 export const botonSecundario = `${boton} border border-borde bg-white text-tinta enabled:hover:bg-lienzo`
 export const botonPeligro = `${boton} bg-red-700 text-white enabled:hover:bg-red-800`
+/** Solo ícono: siempre con aria-label y title. */
+export const botonIcono = 'flex size-12 shrink-0 items-center justify-center rounded-control text-tinta-tenue transition-colors hover:bg-lienzo hover:text-tinta'
 /** Enlaces con aspecto de botón (no tienen :enabled). */
 export const enlacePrimario = `${boton} bg-marca-600 text-white hover:bg-marca-700`
 export const enlaceSecundario = `${boton} border border-borde bg-white text-tinta hover:bg-lienzo`

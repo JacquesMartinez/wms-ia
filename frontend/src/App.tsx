@@ -11,6 +11,8 @@ import { HistorialPage } from './pages/HistorialPage'
 import { ReportesPage } from './pages/ReportesPage'
 import { LoginPage } from './pages/LoginPage'
 import { NoEncontradoPage } from './pages/NoEncontradoPage'
+import { ProductosPage } from './pages/ProductosPage'
+import { UbicacionesPage } from './pages/UbicacionesPage'
 import { UsuariosPage } from './pages/UsuariosPage'
 
 // Carga diferida: Recharts solo se descarga al abrir el Dashboard.
@@ -41,6 +43,12 @@ export default function App() {
           </Route>
           <Route element={<RutaProtegida permiso="movimientos" />}>
             <Route path="movimientos/nuevo" element={<RegistrarMovimientoPage />} />
+          </Route>
+          <Route element={<RutaProtegida permiso="productos" />}>
+            <Route path="productos" element={<ProductosPage />} />
+          </Route>
+          <Route element={<RutaProtegida permiso="ubicaciones" />}>
+            <Route path="ubicaciones" element={<UbicacionesPage />} />
           </Route>
           <Route element={<RutaProtegida permiso="almacen3d" />}>
             <Route path="almacen/3d" element={(
