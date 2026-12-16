@@ -1,6 +1,7 @@
 """Ruta más corta (P-14, AC-44, AC-67, AC-74): A* en grilla de 0,5 m sobre los pasillos."""
 
 import math
+import sys
 import time
 
 import pytest
@@ -366,8 +367,15 @@ def test_rendimiento_peor_caso_sin_camino_recorre_todo_lo_alcanzable_en_menos_de
     )
     g = rs.construir_grilla(aislada)
     assert sum(g.libre) > 50_000
-    inicio = time.perf_counter()
-    r = rs.ruta(g, 2000)
-    segundos = time.perf_counter() - inicio
+    # Se mide el cálculo, no el instrumento: el trazador de cobertura multiplica el tiempo de un bucle
+    # de Python puro y los demás workers de pytest compiten por la CPU (por eso process_time).
+    trazador = sys.gettrace()
+    sys.settrace(None)
+    try:
+        inicio = time.process_time()
+        r = rs.ruta(g, 2000)
+        segundos = time.process_time() - inicio
+    finally:
+        sys.settrace(trazador)
     assert r.motivo == "sin_camino"
     assert segundos < 1, f"{segundos:.2f} s"
