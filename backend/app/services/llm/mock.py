@@ -159,8 +159,31 @@ def _elegir_ubicaciones(mensajes: list[dict[str, Any]]) -> Any:
     return _respuesta(json.dumps({"propuestas": elegidas}, ensure_ascii=False))
 
 
+def _proponer_layout(mensajes: list[dict[str, Any]]) -> Any:
+    """Layout 3D: responde con las posiciones del generador determinista (solo posiciones)."""
+    from app.services.layout_generador import generar_determinista
+
+    crudo = re.search(r"<estructura>(.*)</estructura>", str(mensajes[1]["content"]), re.DOTALL)
+    layout = generar_determinista(json.loads(crudo.group(1) if crudo else "{}"))
+    posiciones = {
+        "zonas": [
+            {"id": z.id, "x": z.x, "z": z.z, "largo": z.largo, "ancho": z.ancho}
+            for z in layout.zonas
+        ],
+        "pasillos": [
+            {"id": p.id, "x1": p.x1, "z1": p.z1, "x2": p.x2, "z2": p.z2} for p in layout.pasillos
+        ],
+        "estantes": [
+            {"id": e.id, "x": e.x, "z": e.z, "rotacion": e.rotacion} for e in layout.estantes
+        ],
+    }
+    return _respuesta(json.dumps(posiciones))
+
+
 def decidir(mensajes: list[dict[str, Any]]) -> Any:
     ultimo = mensajes[-1]
+    if "TAREA: layout" in str(mensajes[0].get("content", "")):
+        return _proponer_layout(mensajes)
     if str(mensajes[0].get("content", "")).startswith("Eres el asistente de ubicación"):
         return _elegir_ubicaciones(mensajes)
     if ultimo["role"] == "tool":

@@ -194,3 +194,13 @@ def poner_stock(db: Session) -> Callable[..., Producto]:
         return producto
 
     return _poner
+
+
+@pytest.fixture
+def estructura_bd(db: Session) -> Session:
+    """Almacén 40x25x8 con la estructura del seed (3 zonas, 18 estantes, 54 niveles), sin movimientos."""
+    from app import seed
+
+    seed.asegurar_almacen(db)
+    seed.asegurar_estructura(db, seed.Resumen())
+    return db

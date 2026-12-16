@@ -116,9 +116,15 @@ def _normalizar(respuesta: Any) -> RespuestaLLM:
 
 
 def completar(
-    mensajes: list[dict[str, Any]], herramientas: list[dict[str, Any]] | None = None
+    mensajes: list[dict[str, Any]],
+    herramientas: list[dict[str, Any]] | None = None,
+    *,
+    respuesta_json: bool = False,
 ) -> RespuestaLLM:
-    """Una vuelta del LLM con `temperature=0`. Lanza `ErrorLLM` ante cualquier fallo."""
+    """Una vuelta del LLM con `temperature=0`. Lanza `ErrorLLM` ante cualquier fallo.
+
+    `respuesta_json` pide al proveedor una respuesta en modo JSON (layout 3D).
+    """
     ajustes = get_settings()
     parametros: dict[str, Any] = {
         "model": ajustes.llm_model,
@@ -127,6 +133,8 @@ def completar(
     }
     if herramientas:
         parametros["tools"] = herramientas
+    if respuesta_json:
+        parametros["response_format"] = {"type": "json_object"}
     try:
         return _normalizar(get_cliente().chat.completions.create(**parametros))
     except ErrorLLM:
