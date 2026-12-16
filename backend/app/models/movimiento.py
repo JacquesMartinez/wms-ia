@@ -75,8 +75,10 @@ class Movimiento(Base):
     )
     movimiento_ref_id: Mapped[int | None] = mapped_column(_BigId, ForeignKey("movimientos.id"))
     motivo: Mapped[str | None] = mapped_column(Text)
-    # La FK a sugerencias_ubicacion la agrega la migración del módulo de IA (RN-07).
-    sugerencia_id: Mapped[int | None] = mapped_column(Integer)
+    sugerencia_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("sugerencias_ubicacion.id"),  # RN-07; UNIQUE arriba
+    )
 
 
 Index("ix_mov_fecha", Movimiento.fecha.desc())

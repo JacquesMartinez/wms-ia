@@ -7,6 +7,7 @@ from app.models.movimiento import Movimiento
 from app.models.nivel import Nivel
 from app.models.pasillo import Pasillo
 from app.models.producto import Producto
+from app.models.sugerencia import SugerenciaUbicacion
 from app.models.usuario import Usuario
 from app.models.zona import Zona
 
@@ -20,6 +21,7 @@ __all__ = [
     "Nivel",
     "Pasillo",
     "Producto",
+    "SugerenciaUbicacion",
     "Usuario",
     "Zona",
 ]
