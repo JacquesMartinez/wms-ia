@@ -1,4 +1,8 @@
+import { Sparkles } from 'lucide-react'
 import { MAX_SUGERIDAS, type Propuesta, type Sugerencia } from '../../api/ia'
+import { Aviso } from '../ui/Aviso'
+import { botonPrimario, botonSecundario, panel } from '../ui/estilos'
+import { Medidor } from '../ui/Medidor'
 
 interface Props {
   sugerencia: Sugerencia
@@ -35,24 +39,27 @@ function Tarjeta({ p, numero, ocupado, enfocada, onConfirmar, onEnfocar }: Props
       onMouseLeave={() => onEnfocar?.(null)}
       onFocus={() => onEnfocar?.(p.nivel_id)}
       onBlur={() => onEnfocar?.(null)}
-      className={`space-y-2 rounded-xl border bg-white p-4 ${enfocada ? 'border-cyan-600 ring-2 ring-cyan-600' : 'border-slate-300'}`}
+      className={`${panel} space-y-3 p-5 transition-shadow ${enfocada ? 'border-cyan-600 ring-2 ring-cyan-600' : ''}`}
     >
       <p className="flex items-start gap-3 font-semibold">
-        <span aria-label={`Ubicación ${numero}`} className="flex size-8 shrink-0 items-center justify-center rounded-full bg-cyan-600 text-lg font-bold text-white">
+        <span aria-label={`Ubicación ${numero}`} className="flex size-8 shrink-0 items-center justify-center rounded-full bg-cyan-700 text-lg font-bold text-white">
           {numero}
         </span>
-        <span>{p.ruta}</span>
+        <span className="pt-1">{p.ruta}</span>
       </p>
-      <p>{p.justificacion}</p>
-      <p className="text-sm text-slate-600">
-        Ocupación resultante: {p.ocupacion_resultante_pct.toLocaleString('es', { maximumFractionDigits: 1 })} %
-      </p>
+      <p className="text-tinta-suave">{p.justificacion}</p>
+      <div className="space-y-1.5">
+        <p className="text-sm text-tinta-suave">
+          Ocupación resultante: {p.ocupacion_resultante_pct.toLocaleString('es', { maximumFractionDigits: 1 })} %
+        </p>
+        <Medidor pct={p.ocupacion_resultante_pct} />
+      </div>
       <button
         type="button"
         disabled={ocupado}
         onClick={onConfirmar}
         aria-label={`Confirmar ${p.ruta}`}
-        className="min-h-12 rounded-lg bg-slate-800 px-6 font-medium text-white disabled:opacity-50"
+        className={`${botonPrimario} px-6`}
       >
         Confirmar
       </button>
@@ -65,12 +72,13 @@ export function Sugerencias({ sugerencia, ocupado, enfocado = null, onEnfocar, o
   return (
     <section aria-label="Sugerencias de ubicación" data-sugerencia-id={sugerencia.id} className="space-y-3">
       <p>
-        <span className="rounded-full bg-slate-200 px-3 py-1 text-sm font-medium">{FUENTE[sugerencia.fuente]}</span>
+        <span className="inline-flex items-center gap-2 rounded-full bg-cyan-50 px-3 py-1 text-sm font-medium text-cyan-900">
+          <Sparkles aria-hidden="true" className="size-4" />
+          <span>{FUENTE[sugerencia.fuente]}</span>
+        </span>
       </p>
       {sugerencia.propuestas.length === 0 ? (
-        <p className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900">
-          {sugerencia.mensaje ?? 'No hay ubicaciones disponibles para esta cantidad.'}
-        </p>
+        <Aviso tono="alerta">{sugerencia.mensaje ?? 'No hay ubicaciones disponibles para esta cantidad.'}</Aviso>
       ) : (
         <ul className="space-y-3">
           {sugerencia.propuestas.slice(0, MAX_SUGERIDAS).map((p, i) => (
@@ -90,7 +98,7 @@ export function Sugerencias({ sugerencia, ocupado, enfocado = null, onEnfocar, o
         type="button"
         disabled={ocupado}
         onClick={onIgnorar}
-        className="min-h-12 rounded-lg border border-slate-300 px-6 font-medium disabled:opacity-50"
+        className={botonSecundario}
       >
         Ignorar
       </button>

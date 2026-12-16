@@ -6,6 +6,8 @@ import { useEventosAlmacen } from '../../api/eventos'
 import { usePublicado } from '../../api/layout'
 import { Leyenda } from '../almacen/Leyenda'
 import { CLASE_COLOR, pct1 } from '../dashboard/utils'
+import { Aviso } from '../ui/Aviso'
+import { Cargando } from '../ui/Estados'
 
 // Carga diferida: three.js solo se descarga cuando llega una sugerencia (no va en el bundle de la página).
 const Visor3D = lazy(() => import('../../almacen3d/Visor3D'))
@@ -31,20 +33,18 @@ export function VisorSugerencias({ sugeridos, enfocado, onSeleccionar, confirmad
   const estado = useEstadoAlmacen(conexion === 'conectado', layout !== null)
   const etiquetas = useEtiquetas()
 
-  if (publicado.isPending) return <p role="status" aria-busy="true" className="text-slate-500">Cargando el almacén…</p>
+  if (publicado.isPending) return <Cargando>Cargando el almacén…</Cargando>
   if (publicado.isError) {
     return (
-      <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-900">
+      <Aviso tono="alerta" rol="status">
         No se pudo cargar la vista 3D: {publicado.error instanceof ApiError ? publicado.error.message : 'sin conexión con el servidor.'}{' '}
         Puedes confirmar con las tarjetas.
-      </p>
+      </Aviso>
     )
   }
   if (!layout) {
     return (
-      <p role="status" className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sky-900">
-        {publicado.data.mensaje ?? AVISO_SIN_LAYOUT}
-      </p>
+      <Aviso tono="info" rol="status">{publicado.data.mensaje ?? AVISO_SIN_LAYOUT}</Aviso>
     )
   }
 
@@ -52,10 +52,10 @@ export function VisorSugerencias({ sugeridos, enfocado, onSeleccionar, confirmad
   const sinDibujar = sugeridos.filter((s) => !dibujados.has(s.nivelId)).map((s) => s.orden)
   const nivel = confirmado ? estado.data?.niveles.find((n) => n.nivel_id === confirmado.nivelId) : undefined
   return (
-    <section aria-label="Ubicaciones sugeridas en el almacén" className="space-y-2">
+    <section aria-label="Ubicaciones sugeridas en el almacén" className="space-y-3">
       {/* Arriba, para que se vea sin bajar la página. */}
       {confirmado && (
-        <p role="status" className={`rounded-lg border-l-4 p-3 ${nivel ? CLASE_COLOR[nivel.color] : 'border-slate-400 bg-slate-50 text-slate-800'}`}>
+        <p role="status" className={`rounded-control border px-4 py-3 ${nivel ? CLASE_COLOR[nivel.color] : 'border-linea bg-white'}`}>
           {nivel ? (
             <>Así quedó {confirmado.ruta}: <strong>{pct1(nivel.ocupacion_pct)}</strong> de ocupación.</>
           ) : (
@@ -64,13 +64,13 @@ export function VisorSugerencias({ sugeridos, enfocado, onSeleccionar, confirmad
         </p>
       )}
       {sinDibujar.length > 0 && (
-        <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+        <Aviso tono="alerta" rol="status">
           {sinDibujar.length === 1 ? `La ubicación ${sinDibujar[0]} no aparece` : `Las ubicaciones ${sinDibujar.join(' y ')} no aparecen`} en el
           modelo 3D publicado.
-        </p>
+        </Aviso>
       )}
       <Leyenda conResaltados={false} conSugeridos />
-      <Suspense fallback={<p role="status" aria-busy="true" className="text-slate-500">Cargando vista 3D…</p>}>
+      <Suspense fallback={<Cargando>Cargando vista 3D…</Cargando>}>
         <Visor3D
           layout={layout.layout}
           estado={estado.data ?? null}

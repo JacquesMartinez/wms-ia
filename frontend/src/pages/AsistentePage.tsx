@@ -1,5 +1,10 @@
+import { Box, SendHorizontal, Sparkles } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { TextoFormateado } from '../components/comun/TextoFormateado'
+import { Aviso } from '../components/ui/Aviso'
+import { EncabezadoPagina } from '../components/ui/EncabezadoPagina'
+import { Cargando } from '../components/ui/Estados'
+import { botonPrimario, botonSecundario, etiqueta, panel } from '../components/ui/estilos'
 import { useNavigate } from 'react-router-dom'
 import { rutaVer3D } from '../almacen3d/niveles'
 import { ApiError } from '../api/cliente'
@@ -33,20 +38,46 @@ function Respuesta({ turno }: { turno: Turno }) {
   const nivelIds = turno.nivelIds ?? []
   const hayNiveles = nivelIds.length > 0
   return (
-    <div className="max-w-3xl space-y-2 rounded-xl border border-slate-200 bg-white p-4">
-      <TextoFormateado texto={turno.texto} />
-      {turno.herramientas && turno.herramientas.length > 0 && (
-        <p className="text-sm text-slate-500">Consulté: {turno.herramientas.join(', ')}</p>
-      )}
-      {hayNiveles && (
-        <button
-          type="button"
-          onClick={() => navegar(rutaVer3D(nivelIds))}
-          className="min-h-12 rounded-lg border border-slate-300 px-4 font-medium"
-        >
-          Ver en 3D
-        </button>
-      )}
+    <div className="flex animate-entrar gap-3">
+      <Avatar />
+      <div className={`${panel} min-w-0 space-y-3 rounded-tl-md p-4 sm:p-5`}>
+        <TextoFormateado texto={turno.texto} />
+        {turno.herramientas && turno.herramientas.length > 0 && (
+          <p className="text-sm text-tinta-tenue">Consulté: {turno.herramientas.join(', ')}</p>
+        )}
+        {hayNiveles && (
+          <button type="button" onClick={() => navegar(rutaVer3D(nivelIds))} className={botonSecundario}>
+            <Box aria-hidden="true" className="size-5" />
+            Ver en 3D
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Avatar() {
+  return (
+    <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-noche text-white">
+      <Sparkles className="size-5" />
+    </span>
+  )
+}
+
+function Bienvenida({ onElegir }: { onElegir: (pregunta: string) => void }) {
+  return (
+    <div className="my-auto space-y-6 py-6">
+      <div className="space-y-2">
+        <p className="font-titulo text-2xl font-bold tracking-tight text-balance [font-stretch:108%]">¿Qué quieres saber del almacén?</p>
+        <p className="text-tinta-suave">Pregunta por el inventario en lenguaje natural. Prueba con una de estas:</p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {EJEMPLOS.map((e) => (
+          <button key={e} type="button" onClick={() => onElegir(e)} className={`${panel} min-h-12 p-4 text-left font-medium text-balance transition-colors hover:border-marca-300 hover:bg-marca-50`}>
+            {e}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }
@@ -95,70 +126,45 @@ export function AsistentePage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <h2 className="text-xl font-semibold">Asistente IA</h2>
-      <div className="space-y-3" aria-live="polite">
-        {turnos.length === 0 && !chat.isPending && (
-          <div className="space-y-3">
-            <p className="text-slate-500">Pregunta por el inventario en lenguaje natural. Prueba con una de estas:</p>
-            <div className="flex flex-col gap-2">
-              {EJEMPLOS.map((e) => (
-                <button
-                  key={e}
-                  type="button"
-                  onClick={() => enviar(e)}
-                  className="min-h-12 rounded-lg border border-slate-300 bg-white px-4 py-2 text-left font-medium"
-                >
-                  {e}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+    <div className="mx-auto flex min-h-[calc(100dvh-7rem)] max-w-4xl flex-col gap-5 lg:min-h-[calc(100dvh-4rem)]">
+      <EncabezadoPagina titulo="Asistente IA" descripcion="Responde con los datos reales del inventario. Solo consulta: no mueve nada." />
+      <div className="flex flex-1 flex-col gap-5" aria-live="polite">
+        {turnos.length === 0 && !chat.isPending && <Bienvenida onElegir={enviar} />}
         {turnos.map((t) =>
           t.rol === 'usuario' ? (
-            <div key={t.id} className="ml-auto w-fit max-w-xl rounded-xl bg-slate-800 p-4 text-white">
+            <div key={t.id} className="ml-auto w-fit max-w-xl animate-entrar rounded-panel rounded-br-md bg-marca-600 px-4 py-3 text-white">
               {t.texto}
             </div>
           ) : (
             <Respuesta key={t.id} turno={t} />
           ),
         )}
-        {chat.isPending && (
-          <p role="status" aria-busy="true" className="text-slate-500">
-            Consultando el inventario…
-          </p>
-        )}
-        {error && (
-          <p role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-red-800">
-            {error}
-          </p>
-        )}
-        <div ref={fin} />
+        {chat.isPending && <div className="flex items-center gap-3"><Avatar /><Cargando>Consultando el inventario…</Cargando></div>}
+        {error && <Aviso tono="error" rol="alert">{error}</Aviso>}
+        <div ref={fin} className="scroll-mb-60" />
       </div>
-      <form onSubmit={alEnviar} className="space-y-2">
-        <label htmlFor="pregunta" className="block font-medium">
+      <form onSubmit={alEnviar} className="sticky bottom-0 -mx-1 bg-lienzo px-1 pb-4">
+        <label htmlFor="pregunta" className={etiqueta}>
           Tu pregunta
         </label>
-        <textarea
-          id="pregunta"
-          value={texto}
-          onChange={(e) => setTexto(e.target.value)}
-          maxLength={MAX_PREGUNTA}
-          rows={3}
-          className="w-full rounded-lg border border-slate-300 p-3 text-lg"
-        />
-        <div className="flex items-center justify-between">
-          <span className="text-sm text-slate-500">
-            {texto.length}/{MAX_PREGUNTA}
-          </span>
-          <button
-            type="submit"
-            disabled={chat.isPending || texto.trim().length === 0}
-            className="min-h-12 rounded-lg bg-slate-800 px-6 font-medium text-white disabled:opacity-50"
-          >
-            Enviar
-          </button>
+        <div className={`${panel} mt-1.5 border-borde p-2 focus-within:border-marca-500 focus-within:ring-3 focus-within:ring-marca-100`}>
+          <textarea
+            id="pregunta"
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            maxLength={MAX_PREGUNTA}
+            rows={2}
+            className="block w-full resize-none px-2.5 py-1.5 text-lg outline-none"
+          />
+          <div className="flex items-center justify-between pl-2.5">
+            <span className="text-sm text-tinta-tenue tabular-nums">
+              {texto.length}/{MAX_PREGUNTA}
+            </span>
+            <button type="submit" disabled={chat.isPending || texto.trim().length === 0} className={botonPrimario}>
+              Enviar
+              <SendHorizontal aria-hidden="true" className="size-5" />
+            </button>
+          </div>
         </div>
       </form>
     </div>

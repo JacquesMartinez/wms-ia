@@ -166,3 +166,14 @@ describe('clic o arrastre (AC-47, AC-50)', () => {
     expect(esArrastre(40)).toBe(true)
   })
 })
+
+describe('encuadre del almacén completo', () => {
+  it('en un visor casi cuadrado la cámara se aleja para que quepa el ancho', () => {
+    const { almacen } = LAYOUT_PRUEBA
+    const ancho = calcularVista(almacen, 1.9, null).distancia
+    const cuadrado = calcularVista(almacen, 1, null).distancia
+    const vertical = calcularVista(almacen, 0.6, null).distancia
+    expect(cuadrado).toBeGreaterThan(ancho)
+    expect(vertical).toBeGreaterThan(cuadrado)
+  })
+})

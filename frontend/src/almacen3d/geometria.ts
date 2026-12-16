@@ -195,6 +195,14 @@ function distanciaParaRadio(radio: number, aspecto: number): number {
   return radio / Math.sin(Math.min(vertical, horizontal))
 }
 
+/** El almacén completo ocupa más a lo ancho que a lo alto: cada eje se encuadra con su propio radio. */
+function distanciaGlobal(almacen: AlmacenLayout, aspecto: number): number {
+  const diagonal = Math.hypot(almacen.largo, almacen.ancho)
+  const vertical = (FOV * Math.PI) / 180 / 2
+  const horizontal = Math.atan(Math.tan(vertical) * Math.max(aspecto, 0.3))
+  return Math.max((0.34 * diagonal + almacen.alto * 0.12) / Math.sin(vertical), (0.5 * diagonal) / Math.sin(horizontal))
+}
+
 function vistaDesde(objetivo: Vec3, distancia: number): Omit<VistaCamara, 'distanciaMin' | 'distanciaMax'> {
   return {
     objetivo,
@@ -208,7 +216,7 @@ export function calcularVista(almacen: AlmacenLayout, aspecto: number, foco?: Ca
   const grande = Math.max(almacen.largo, almacen.ancho)
   const global = vistaDesde(
     [almacen.largo / 2, Math.min(almacen.alto, 3) * 0.3, almacen.ancho / 2],
-    distanciaParaRadio(0.34 * Math.hypot(almacen.largo, almacen.ancho) + almacen.alto * 0.12, aspecto),
+    distanciaGlobal(almacen, aspecto),
   )
   const limites = { distanciaMin: 1.5, distanciaMax: Math.max(global.distancia * 1.6, grande * 2) }
   if (!foco) return { ...global, ...limites }

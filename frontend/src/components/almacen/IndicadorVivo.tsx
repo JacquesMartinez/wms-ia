@@ -14,7 +14,7 @@ export function IndicadorVivo({ estado }: { estado: EstadoConexion }) {
       role="status"
       aria-label={`Actualización: ${TEXTO[estado]}`}
       className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm ${
-        vivo ? 'border-green-300 bg-green-50 text-green-800' : 'border-amber-300 bg-amber-50 text-amber-900'
+        vivo ? 'border-green-200 bg-green-50 text-green-900' : 'border-amber-300 bg-amber-50 text-amber-950'
       }`}
     >
       <span aria-hidden="true" className={`size-2 rounded-full ${vivo ? 'bg-green-600' : 'animate-pulse bg-amber-500'}`} />

@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { RutaProtegida } from './components/RutaProtegida'
+import { Cargando } from './components/ui/Estados'
 import { AsistentePage } from './pages/AsistentePage'
 import { RegistrarMovimientoPage } from './pages/RegistrarMovimientoPage'
 import { RevisionLayoutPage } from './pages/RevisionLayoutPage'
@@ -24,7 +25,7 @@ export default function App() {
       <Route element={<RutaProtegida />}>
         <Route element={<Layout />}>
           <Route index element={(
-              <Suspense fallback={<p role="status" aria-busy="true" className="text-slate-500">Cargando dashboard...</p>}>
+              <Suspense fallback={<Cargando>Cargando dashboard...</Cargando>}>
                 <DashboardPage />
               </Suspense>
             )} />
@@ -43,7 +44,7 @@ export default function App() {
           </Route>
           <Route element={<RutaProtegida permiso="almacen3d" />}>
             <Route path="almacen/3d" element={(
-                <Suspense fallback={<p role="status" aria-busy="true" className="text-slate-500">Cargando el visor 3D…</p>}>
+                <Suspense fallback={<Cargando>Cargando el visor 3D…</Cargando>}>
                   <Almacen3DPage />
                 </Suspense>
               )} />

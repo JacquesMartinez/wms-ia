@@ -1,1 +1,112 @@
 @import "tailwindcss";
+/* Fuentes servidas por la propia app: no se pide nada a terceros. */
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/archivo/wdth.css";
+
+@theme {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --font-titulo: "Archivo Variable", "Geist Variable", ui-sans-serif, sans-serif;
+
+  /* Superficies y tinta. */
+  --color-lienzo: #f3f5fa;
+  --color-linea: #e1e6f0;
+  --color-borde: #c3ccdd;
+  --color-tinta: #101a2e;
+  --color-tinta-suave: #465470;
+  --color-tinta-tenue: #5f6c87;
+
+  /* Marca: azul de los postes de una estantería. Verde, amarillo y rojo quedan para RN-11. */
+  --color-marca-50: #eef3fe;
+  --color-marca-100: #dbe6fd;
+  --color-marca-200: #b9cdfa;
+  --color-marca-300: #8aa9f5;
+  --color-marca-500: #3b66ec;
+  --color-marca-600: #2450db;
+  --color-marca-700: #1c3fb3;
+  --color-marca-800: #1a3590;
+
+  /* Naranja de las vigas: solo marca y posición actual del menú. */
+  --color-viga: #ff7a1a;
+
+  /* Menú lateral. */
+  --color-noche: #0c1730;
+  --color-noche-alta: #182750;
+  --color-noche-texto: #aebad6;
+
+  --radius-control: 0.625rem;
+  --radius-panel: 1rem;
+  --shadow-panel: 0 1px 2px rgb(16 26 46 / 0.04), 0 1px 1px rgb(16 26 46 / 0.03);
+  --shadow-flotante: 0 24px 60px -12px rgb(12 23 48 / 0.35);
+
+  --animate-entrar: entrar 180ms ease-out;
+  --animate-estibar: estibar 520ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+
+  @keyframes entrar {
+    from { opacity: 0; transform: translateY(6px); }
+  }
+  @keyframes estibar {
+    from { opacity: 0; transform: translateY(-14px); }
+  }
+}
+
+@layer base {
+  html { color-scheme: light; }
+  body {
+    @apply bg-lienzo font-sans text-tinta antialiased;
+  }
+  select {
+    appearance: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235f6c87' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") right 0.75rem center / 1.25rem no-repeat;
+    text-overflow: ellipsis;
+  }
+  select[class] { padding-right: 2.5rem; }
+  button:not(:disabled), select, [role="tab"] { cursor: pointer; }
+  :focus-visible {
+    outline: 2px solid var(--color-marca-500);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Tabla de datos: una sola apariencia en todas las pantallas. */
+  .tabla {
+    /* relative: los textos sr-only (absolutos) quedan dentro del contenedor con scroll. */
+    @apply relative w-full text-left text-[0.9375rem];
+    & th { @apply border-b border-linea px-4 py-3 text-[0.8125rem] font-medium whitespace-nowrap text-tinta-tenue; }
+    & td { @apply px-4 py-3 align-middle; }
+    & :is(th, td) { @apply max-sm:px-2.5; }
+    & :is(th, td):first-child { @apply pl-5; }
+    & :is(th, td):last-child { @apply pr-5; }
+    & tbody tr { @apply border-b border-linea last:border-b-0; }
+    & tbody tr:hover { @apply bg-lienzo/60; }
+    & .num { @apply text-right tabular-nums; }
+  }
+
+  /* Movimientos en teléfono y tablet vertical: cada fila pasa a ser una ficha, sin desplazarse a los lados. */
+  .tabla-fichas {
+    & :is(th, td) { @apply max-xl:px-3 max-xl:first:pl-5 max-xl:last:pr-5; }
+
+    @media (width < 64rem) {
+      & thead { @apply sr-only; }
+      & tbody { display: block; }
+      & tbody tr { @apply grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2.5 px-5 py-4; }
+      & tbody td { @apply block p-0!; grid-column: 1 / -1; order: 3; }
+      & tbody td[data-celda="tipo"] { grid-column: 1; order: 1; }
+      & tbody td[data-celda="cantidad"] { @apply text-xl; grid-column: 2; order: 2; }
+      & tbody td[data-celda="ubicacion"] { order: 4; }
+      & tbody td[data-celda="registrado"] { grid-column: 1; order: 5; }
+      & tbody td[data-celda="accion"] { grid-column: 2; order: 6; }
+      & tbody td:empty { display: none; }
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+}
