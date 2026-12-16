@@ -19,3 +19,9 @@ export const COLOR_ENTRADA = '#16a34a'
 
 /** Pisos de zona, en tonos suaves para que no compitan con los colores de ocupación. */
 export const COLORES_ZONA = ['#dbeafe', '#fef3c7', '#e0e7ff', '#fce7f3', '#dcfce7', '#ede9fe'] as const
+
+/** Sugerencias de la IA (AC-46): cian, distinto del fucsia de la búsqueda y del azul de la selección. */
+export const COLOR_SUGERENCIA = '#0891b2'
+/** Ruta sobre el piso: núcleo naranja con borde oscuro para que se lea sobre cualquier fondo. */
+export const COLOR_RUTA = '#f97316'
+export const COLOR_RUTA_BORDE = '#0f172a'

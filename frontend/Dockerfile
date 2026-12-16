@@ -9,6 +9,8 @@ RUN npm run build
 
 FROM nginx:alpine
 COPY --from=build /app/dist /usr/share/nginx/html
+# Expone el DNS del contenedor como NGINX_LOCAL_RESOLVERS para la plantilla
+ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 EXPOSE 80
 

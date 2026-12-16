@@ -15,9 +15,10 @@ from sqlalchemy.orm import Session
 from app.models.movimiento import Movimiento
 from app.models.nivel import Nivel
 from app.models.producto import Producto
-from app.services import asistente_ia, consultas_ia
+from app.services import asistente_ia, consultas_ia, ruta_service
 from mcp_server import db as mcp_db
 from mcp_server.server import mcp
+from tests.ruta_helpers import estante_manual, layout_manual, pasillo_manual, publicar_layout
 
 HERRAMIENTAS = {
     "buscar_productos",
@@ -282,6 +283,17 @@ def test_niveles_disponibles_solo_donde_cabe_toda_la_cantidad(
     }
     assert ids == {nivel.id, chico.id}
     assert llamar("niveles_disponibles", producto_id=producto.id, cantidad=500) == []
+
+
+def test_niveles_disponibles_con_layout_publicado_da_la_distancia_real_a_la_entrada(
+    llamar, db, usuarios, filtro
+):
+    producto, nivel = filtro
+    layout = layout_manual([pasillo_manual(1, 1, 3, 9, 3)], [estante_manual(1, 5, 1.5, [nivel.id])])
+    publicar_layout(db, layout, usuarios["admin"].id)
+    (r,) = llamar("niveles_disponibles", producto_id=producto.id, cantidad=1)
+    esperado = ruta_service.calcular_ruta(db, nivel.id, None).longitud_m
+    assert r["distancia_entrada_m"] == esperado == pytest.approx(5.27, abs=0.01)
 
 
 def test_niveles_disponibles_sin_producto_o_con_cantidad_invalida(llamar, filtro, mcp_bd):

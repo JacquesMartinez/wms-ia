@@ -13,8 +13,9 @@ from app.models.inventario import Inventario
 from app.models.movimiento import Movimiento
 from app.models.producto import Producto
 from app.models.sugerencia import SugerenciaUbicacion
-from app.services import sugerencia_service
+from app.services import consultas_ia, ruta_service, sugerencia_service
 from app.services.llm.cliente import ErrorLLM
+from tests.ruta_helpers import estante_manual, layout_manual, pasillo_manual, publicar_layout
 
 SUGERIR = "/api/v1/ia/sugerir-ubicacion"
 
@@ -192,6 +193,99 @@ def test_ranking_prefiere_niveles_cercanos_al_mismo_producto(db, niveles, produc
     # libre es casi igual: el de nivel 3 queda por delante del 2.
     posicion = {c["nivel_id"]: i for i, c in enumerate(ranking)}
     assert posicion[niveles[2].id] < posicion[niveles[1].id]
+
+
+@pytest.fixture
+def producto_suelto(db):
+    """Producto sin stock ni niveles propios (no usa la fixture `niveles`)."""
+    p = Producto(
+        sku="SUE-001",
+        nombre="Suelto",
+        categoria="General",
+        largo_m=Decimal("0.1"),
+        ancho_m=Decimal("0.1"),
+        alto_m=Decimal("0.1"),
+        peso_kg=Decimal(1),
+    )
+    db.add(p)
+    db.commit()
+    return p
+
+
+def _dos_estantes(crear_nivel):
+    """Niveles 1 (estante E1) y 2 (E2): el sustituto por orden de ruta pone a E1 más cerca."""
+    return crear_nivel(estante="E1"), crear_nivel(estante="E2")
+
+
+def test_ranking_usa_la_distancia_real_a_la_entrada_si_hay_layout(
+    db, usuarios, crear_nivel, producto_suelto
+):
+    n1, n2 = _dos_estantes(crear_nivel)
+    # Sin layout (sustituto): E1 va primero por su código, así que la clase C (producto sin
+    # salidas, prefiere lo lejano) elige E2.
+    _, sin_layout = sugerencia_service.rankear(db, producto_suelto.id, Decimal(1))
+    assert sin_layout[0]["nivel_id"] == n2.id
+    assert all(c["distancia_entrada_m"] is None for c in sin_layout)
+    # Con layout, el estante de E1 está al fondo del almacén y el de E2 junto a la entrada.
+    layout = layout_manual(
+        [pasillo_manual(1, 1, 3, 9, 3)],
+        [estante_manual(1, 8, 1.5, [n1.id]), estante_manual(2, 3, 1.5, [n2.id], rotacion=270)],
+    )
+    publicar_layout(db, layout, usuarios["admin"].id)
+    _, con_layout = sugerencia_service.rankear(db, producto_suelto.id, Decimal(1))
+    por_nivel = {c["nivel_id"]: c for c in con_layout}
+    assert por_nivel[n1.id]["distancia_entrada_m"] > por_nivel[n2.id]["distancia_entrada_m"] > 0
+    assert con_layout[0]["nivel_id"] == n1.id  # ahora lo lejano de verdad es E1
+
+
+def test_niveles_sin_distancia_con_layout_no_se_descartan(
+    db, usuarios, crear_nivel, producto_suelto
+):
+    n1, n2 = _dos_estantes(crear_nivel)
+    # El layout solo dibuja E1: E2 no tiene distancia (None) y no se descarta.
+    layout = layout_manual([pasillo_manual(1, 1, 3, 9, 3)], [estante_manual(1, 3, 1.5, [n1.id])])
+    publicar_layout(db, layout, usuarios["admin"].id)
+    _, ranking = sugerencia_service.rankear(db, producto_suelto.id, Decimal(1))
+    assert {c["nivel_id"] for c in ranking} == {n1.id, n2.id}
+    por_nivel = {c["nivel_id"]: c for c in ranking}
+    assert por_nivel[n1.id]["distancia_entrada_m"] is not None
+    assert por_nivel[n2.id]["distancia_entrada_m"] is None
+
+
+@pytest.mark.parametrize("clase", ["A", "B", "C"])
+def test_un_nivel_sin_distancia_nunca_supera_a_uno_alcanzable(
+    db, usuarios, crear_nivel, producto_suelto, monkeypatch, clase
+):
+    """La clase C invierte la cercanía: "sin ruta" no puede convertirse en el mejor puntaje."""
+    niveles = [crear_nivel(estante=f"E{i}") for i in range(1, 5)]
+    layout = layout_manual(
+        [pasillo_manual(1, 1, 3, 9, 3)],
+        [estante_manual(i, 1.5 + i, 1.5, [n.id], largo=0.8) for i, n in enumerate(niveles[:3], 1)],
+    )
+    publicar_layout(db, layout, usuarios["admin"].id)
+    monkeypatch.setattr(consultas_ia, "rotacion_producto", lambda *a: {"clase": clase})
+    _, ranking = sugerencia_service.rankear(db, producto_suelto.id, Decimal(1))
+    puntaje = {c["nivel_id"]: c["puntaje"] for c in ranking}
+    assert puntaje[niveles[3].id] <= min(puntaje[n.id] for n in niveles[:3])
+
+
+def test_distancias_se_calculan_con_un_solo_recorrido(
+    db, usuarios, crear_nivel, poner_stock, monkeypatch
+):
+    niveles = [crear_nivel(estante=f"E{i}") for i in range(1, 7)]
+    producto = poner_stock(niveles[0], 1)
+    layout = layout_manual(
+        [pasillo_manual(1, 1, 3, 9, 3)],
+        [estante_manual(i, 1.5 + i, 1.5, [n.id], largo=0.8) for i, n in enumerate(niveles, 1)],
+    )
+    publicar_layout(db, layout, usuarios["admin"].id)
+    recorridos = []
+    original = ruta_service.distancias
+    monkeypatch.setattr(ruta_service, "distancias", lambda *a: recorridos.append(1) or original(*a))
+    monkeypatch.setattr(ruta_service, "a_estrella", lambda *a: pytest.fail("un A* por nivel"))
+    candidatos = consultas_ia.candidatos_niveles(db, producto.id, Decimal(1))
+    assert len(candidatos) == 6 and len(recorridos) == 1
+    assert all(c["distancia_entrada_m"] > 0 for c in candidatos)
 
 
 # --- LLM y respaldo ---

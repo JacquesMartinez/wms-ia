@@ -36,6 +36,9 @@ export function useChat() {
 }
 
 // --- Sugerencia de ubicación (RN-07: la IA propone; el movimiento solo se crea al confirmar) ---
+/** El backend da hasta 3 propuestas; la UI nunca muestra más (ni en tarjetas ni en el visor). */
+export const MAX_SUGERIDAS = 3
+
 export interface Propuesta {
   nivel_id: number
   ruta: string

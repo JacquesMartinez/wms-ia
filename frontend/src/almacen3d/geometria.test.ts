@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { LAYOUT_PRUEBA } from './fixtures'
 import {
-  calcularVista, cajaDeNiveles, construirEscena, enRadianes, esArrastre, girarY, huellaEstante, limitarObjetivo, puertaEntrada,
+  calcularVista, cajaConPuntos, cajaDeNiveles, construirEscena, enRadianes, esArrastre, girarY, huellaEstante, limitarObjetivo,
+  puertaEntrada,
   rectanguloPasillo, rectanguloZona,
 } from './geometria'
 import { parsearNiveles, rutaVer3D } from './niveles'
@@ -119,6 +120,18 @@ describe('cámara', () => {
     expect(foco.objetivo).toEqual([11.5, 0.6, 6.5])
     expect(foco.distancia).toBeLessThanOrEqual(calcularVista(almacen, 1.6).distancia)
     expect(cajaDeNiveles(niveles, [999])).toBeNull()
+  })
+
+  it('la caja de encuadre se amplía con los puntos de la ruta y no cambia sin ruta', () => {
+    const { niveles } = construirEscena(LAYOUT_PRUEBA)
+    const caja = cajaDeNiveles(niveles, [6])!
+    expect(cajaConPuntos(caja, null)).toBe(caja)
+    expect(cajaConPuntos(caja, [])).toBe(caja)
+    const con = cajaConPuntos(caja, [[0, 12], [5, 12]])!
+    expect(con.min).toEqual([0, 0, 8.5])
+    expect(con.max).toEqual([6, 1, 12])
+    expect(cajaConPuntos(null, [[1, 2], [3, 1]])).toEqual({ min: [1, 0, 1], max: [3, 0, 2] })
+    expect(cajaConPuntos(null, null)).toBeNull()
   })
 
   it('el objetivo de la cámara no sale del almacén', () => {

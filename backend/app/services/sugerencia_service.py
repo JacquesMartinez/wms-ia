@@ -106,14 +106,39 @@ def _afinidad_abc(clase: str, accesibilidad: float, cercania_entrada: float) -> 
     return base if clase == "A" else (1 - base if clase == "C" else 0.5)
 
 
+def _cercania_entrada(candidatos: list[dict[str, Any]]) -> dict[int, float | None]:
+    """1 = el nivel más cerca de la entrada, 0 = el más lejos.
+
+    Con layout publicado usa `distancia_entrada_m` (metros por los pasillos, P-14); un nivel sin
+    distancia (no se dibuja o no se llega) da `None`. Sin layout publicado, sustituto: posición del
+    nivel en el orden (zona, ruta), código más bajo = más cerca.
+    """
+    reales = {
+        c["nivel_id"]: c["distancia_entrada_m"]
+        for c in candidatos
+        if c["distancia_entrada_m"] is not None
+    }
+    if reales:
+        cerca, lejos = min(reales.values()), max(reales.values())
+        return {
+            c["nivel_id"]: None
+            if c["nivel_id"] not in reales
+            else (1.0 if lejos == cerca else 1 - (reales[c["nivel_id"]] - cerca) / (lejos - cerca))
+            for c in candidatos
+        }
+    por_ruta = sorted(candidatos, key=lambda c: (c["zona"], c["ruta"]))
+    n = len(candidatos)
+    return {c["nivel_id"]: 1.0 if n == 1 else 1 - i / (n - 1) for i, c in enumerate(por_ruta)}
+
+
 def rankear(
     db: Session, producto_id: int, cantidad: Decimal, excluir_nivel_id: int | None = None
 ) -> tuple[str, list[dict[str, Any]]]:
     """(clase ABC, candidatos con `puntaje`, del mejor al peor). Solo lectura.
 
     Candidatos y clase salen de las mismas funciones que las herramientas MCP
-    `niveles_disponibles` y `rotacion_producto`. Sin layout publicado la cercanía a la entrada se
-    sustituye por la posición del nivel en el orden (zona, ruta): código más bajo = más cerca.
+    `niveles_disponibles` y `rotacion_producto`. La cercanía a la entrada usa la distancia real por los
+    pasillos si hay layout publicado y, si no, un sustituto por orden (zona, ruta).
     """
     clase = consultas_ia.rotacion_producto(db, producto_id)["clase"]
     candidatos = [
@@ -125,14 +150,13 @@ def rankear(
         return clase, []
     maximo = max(c["numero"] for c in candidatos)
     minimo = min(c["numero"] for c in candidatos)
-    por_ruta = sorted(candidatos, key=lambda c: (c["zona"], c["ruta"]))
-    posicion = {c["nivel_id"]: i for i, c in enumerate(por_ruta)}
     cerca = _cercania_mismo_producto(db, producto_id, candidatos)
+    cercania_entrada = _cercania_entrada(candidatos)
     for c in candidatos:
         acceso = 1.0 if maximo == minimo else 1 - (c["numero"] - minimo) / (maximo - minimo)
-        entrada = (
-            1.0 if len(candidatos) == 1 else 1 - posicion[c["nivel_id"]] / (len(candidatos) - 1)
-        )
+        entrada = cercania_entrada[c["nivel_id"]]
+        if entrada is None:  # sin ruta: el peor caso de su clase (la C prefiere lo lejano)
+            entrada = 1.0 if clase == "C" else 0.0
         libre = max(0.0, min(1.0, 1 - c["ocupacion_resultante_pct"] / 100))
         c["puntaje"] = round(
             PESO_ABC * _afinidad_abc(clase, acceso, entrada)

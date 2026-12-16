@@ -234,6 +234,18 @@ export function cajaDeNiveles(niveles: InstanciaNivel[], ids: readonly number[])
   return caja
 }
 
+/** Amplía `caja` (o crea una) para que contenga los puntos (x, z) de una ruta sobre el piso. */
+export function cajaConPuntos(caja: CajaMundo | null, puntos: readonly (readonly [number, number])[] | null | undefined): CajaMundo | null {
+  if (!puntos || puntos.length === 0) return caja
+  let min: Vec3 = caja ? caja.min : [puntos[0][0], 0, puntos[0][1]]
+  let max: Vec3 = caja ? caja.max : [puntos[0][0], 0, puntos[0][1]]
+  for (const [x, z] of puntos) {
+    min = [Math.min(min[0], x), Math.min(min[1], 0), Math.min(min[2], z)]
+    max = [Math.max(max[0], x), max[1], Math.max(max[2], z)]
+  }
+  return { min, max }
+}
+
 /** Mantiene el objetivo de la cámara dentro del almacén (AC-50). */
 export function limitarObjetivo(p: Vec3, almacen: AlmacenLayout): Vec3 {
   const c = (v: number, max: number) => Math.min(Math.max(v, 0), max)

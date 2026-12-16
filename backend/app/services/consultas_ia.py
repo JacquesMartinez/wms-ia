@@ -24,6 +24,7 @@ from app.services import (
     movimiento_service,
     ocupacion_service,
     reportes_service,
+    ruta_service,
     stock_service,
     ubicacion_service,
 )
@@ -265,13 +266,27 @@ def candidatos_niveles(db: Session, producto_id: int, cantidad: Decimal) -> list
                 "capacidad_libre_kg": _flt(nivel.capacidad_kg - kg),
                 "capacidad_libre_m3": _flt(nivel.capacidad_m3 - m3),
                 "ocupacion_resultante_pct": _flt(pct),
-                # Requiere el layout publicado (PR de almacén 3D): hasta entonces es null.
+                # Metros por los pasillos desde la entrada; null sin layout publicado (abajo).
                 "distancia_entrada_m": None,
                 "numero": nivel.numero,
             }
         )
     candidatos.sort(key=lambda c: (c["numero"], c["ocupacion_resultante_pct"], c["nivel_id"]))
+    _poner_distancias(db, candidatos)
     return candidatos
+
+
+def _poner_distancias(db: Session, candidatos: list[dict[str, Any]]) -> None:
+    """`distancia_entrada_m` real (P-14) con UN recorrido desde la entrada para todos los niveles.
+
+    Sin layout publicado queda `null`; con layout, `null` también para un nivel que no se dibuja o
+    al que no se llega por los pasillos.
+    """
+    distancias = ruta_service.distancias_entrada(db, [c["nivel_id"] for c in candidatos])
+    if distancias is None:
+        return
+    for c in candidatos:
+        c["distancia_entrada_m"] = distancias.get(c["nivel_id"])
 
 
 def niveles_disponibles(

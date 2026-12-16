@@ -1,5 +1,5 @@
 import { OrbitControls } from '@react-three/drei'
-import { useThree } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ComponentRef } from 'react'
 import { Vector3 } from 'three'
 import { calcularVista, limitarObjetivo, type CajaMundo } from './geometria'
@@ -16,6 +16,14 @@ interface Props {
 }
 
 const ARRIBA = new Vector3(0, 1, 0)
+/** Rapidez del vuelo (mayor = más rápido) y distancia a la que se da por llegado. */
+const VELOCIDAD_VUELO = 5
+const LLEGADA_M = 0.05
+
+interface Vuelo {
+  posicion: Vector3
+  objetivo: Vector3
+}
 
 /** Cámara orbital limitada al almacén (AC-50) con teclado: flechas mueven, Mayús+flechas giran, +/- acercan. */
 export function Camara({ almacen, foco, reinicio, teclado }: Props) {
@@ -25,14 +33,38 @@ export function Camara({ almacen, foco, reinicio, teclado }: Props) {
   // Límites de zoom para cualquier proporción de pantalla (también vertical, en tablet).
   const limites = useMemo(() => calcularVista(almacen, 0.5, null), [almacen])
 
-  // Encuadre inicial y al restablecer o cambiar el foco; NO al cambiar el tamaño de la ventana.
+  const vuelo = useRef<Vuelo | null>(null)
+  const montada = useRef(false)
+
+  // Encuadre inicial (inmediato) y, al restablecer o cambiar el foco, la cámara vuela hasta la nueva
+  // vista; NO al cambiar el tamaño de la ventana.
   useLayoutEffect(() => {
     const { width, height } = get().size
     const v = calcularVista(almacen, height > 0 ? width / height : 1.6, foco)
-    camara.position.set(...v.posicion)
-    controles.current?.target.set(...v.objetivo)
-    controles.current?.update()
+    if (!montada.current) {
+      montada.current = true
+      camara.position.set(...v.posicion)
+      controles.current?.target.set(...v.objetivo)
+      controles.current?.update()
+      return
+    }
+    vuelo.current = { posicion: new Vector3(...v.posicion), objetivo: new Vector3(...v.objetivo) }
   }, [almacen, foco, reinicio, camara, get])
+
+  useFrame((_, delta) => {
+    const destino = vuelo.current
+    const c = controles.current
+    if (!destino || !c) return
+    const k = 1 - Math.exp(-Math.min(delta, 0.1) * VELOCIDAD_VUELO)
+    camara.position.lerp(destino.posicion, k)
+    c.target.lerp(destino.objetivo, k)
+    if (camara.position.distanceTo(destino.posicion) < LLEGADA_M && c.target.distanceTo(destino.objetivo) < LLEGADA_M) {
+      camara.position.copy(destino.posicion)
+      c.target.copy(destino.objetivo)
+      vuelo.current = null
+    }
+    c.update()
+  })
 
   // Mantener el objetivo dentro del almacén: el desplazamiento se detiene en el borde.
   const limitar = useCallback(() => {
@@ -92,6 +124,7 @@ export function Camara({ almacen, foco, reinicio, teclado }: Props) {
           manejado = false
       }
       if (!manejado) return
+      vuelo.current = null
       ev.preventDefault()
       limitar()
       c.update()
@@ -111,6 +144,10 @@ export function Camara({ almacen, foco, reinicio, teclado }: Props) {
       maxPolarAngle={Math.PI / 2 - 0.05}
       screenSpacePanning={false}
       onChange={limitar}
+      onStart={() => {
+        // Si el usuario toma el control, se cancela el vuelo.
+        vuelo.current = null
+      }}
     />
   )
 }
