@@ -10,7 +10,7 @@ estados de carga, vacío y error en cada vista, mensajes del backend en español
 
 ## Rutas y menú
 - Sin sesión toda ruta redirige a `/login`. Rutas por rol según `src/auth/permissions.ts`; sin permiso se muestra "Acceso denegado" dentro del Layout.
-- Cabecera: nombre y rol del usuario, botón "Cerrar sesión". Enlaces "Dashboard" y "Asistente IA" (todos), "Registrar movimiento" (admin, supervisor, operario; consulta ve Acceso denegado por URL) "Revisión del modelo 3D" y "Usuarios" (solo admin).
+- Cabecera: nombre y rol del usuario, botón "Cerrar sesión". Enlaces "Dashboard" y "Asistente IA" (todos), "Registrar movimiento" (admin, supervisor, operario; consulta ve Acceso denegado por URL); "Revisión del modelo 3D" y "Usuarios" (solo admin).
 
 ## Usuarios (solo admin)
 - Tabla (usuario, nombre, rol, activo, creado), filtros por rol y estado, paginación de 10 con Anterior/Siguiente.
