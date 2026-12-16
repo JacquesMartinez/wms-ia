@@ -630,14 +630,20 @@ Feature: Almacén 3D
     Cuando se intenta publicar o guardar como válido
     Entonces recibe HTTP 422 con el detalle del defecto
     Y la versión publicada no cambia
-    # Solo estos cuatro defectos bloquean; las demás validaciones son advertencias (AC-68, P-15)
+    # Solo estos defectos (y las fallas de esquema) bloquean; las demás validaciones son advertencias,
+    # incluida la entrada en el interior del almacén (AC-68, P-15, decisión C-02 del director, 2026-12-16)
 
     Ejemplos:
-      | defecto                                       |
-      | un nivel registrado que no aparece            |
-      | un nivel que aparece dos veces                |
-      | un estante fuera de los límites del almacén   |
-      | dos estantes solapados                        |
+      | defecto                                                        | código                |
+      | un nivel registrado que no aparece                             | NIVEL_FALTANTE        |
+      | un nivel que aparece dos veces                                 | NIVEL_DUPLICADO       |
+      | un nivel que no existe o está inactivo                         | NIVEL_DESCONOCIDO     |
+      | un nivel dibujado bajo un estante que no es el suyo            | NIVEL_EN_OTRO_ESTANTE |
+      | un estante no registrado                                       | ESTANTE_DESCONOCIDO   |
+      | un pasillo no registrado                                       | PASILLO_DESCONOCIDO   |
+      | una zona no registrada                                         | ZONA_DESCONOCIDA      |
+      | un estante fuera de los límites del almacén (planta o altura)  | FUERA_DE_LIMITES      |
+      | dos estantes solapados                                         | SOLAPE_ESTANTES       |
 ```
 
 ### AC-52 Publicación solo por admin (O7, O8, I6, RN-09) (P-04)
@@ -913,7 +919,7 @@ Feature: Tipo de cantidad
 
 ### AC-71 Desactualizado por conjunto de niveles o estructura_hash (O7, P-17, D-15)
 ```gherkin
-  # D-15: cada layout guarda estructura_hash = hash de zonas, pasillos, estantes y niveles con sus medidas (AC-78)
+  # D-15: cada layout guarda estructura_hash = hash de zonas, pasillos, estantes y niveles con sus medidas y las capacidades (kg y m³) de los niveles (AC-78; C-02, 2026-12-16)
   Scenario Outline: Cambios que desactualizan el layout
     Dado un layout publicado
     Cuando el admin <cambio>
@@ -924,6 +930,7 @@ Feature: Tipo de cantidad
       | agrega o desactiva un nivel activo                  |
       | cambia las medidas del almacén                      |
       | cambia las medidas de un pasillo, estante o nivel   |
+      | cambia la capacidad en kg o m³ de un nivel          |
   Scenario: El inventario no desactualiza
     Cuando se registran entradas, salidas o traslados
     Entonces el layout sigue sincronizado (desactualizado = false)

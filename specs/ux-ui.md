@@ -1,4 +1,4 @@
-# UX/UI – pantallas Login, Dashboard, Usuarios, Asistente IA y Registrar movimiento
+# UX/UI – pantallas Login, Dashboard, Usuarios, Asistente IA, Registrar movimiento y Revisión del modelo 3D
 
 Principios: operario de pie o con tablet, botones grandes (alto mínimo ~48 px), pocos clics,
 estados de carga, vacío y error en cada vista, mensajes del backend en español.
@@ -10,7 +10,7 @@ estados de carga, vacío y error en cada vista, mensajes del backend en español
 
 ## Rutas y menú
 - Sin sesión toda ruta redirige a `/login`. Rutas por rol según `src/auth/permissions.ts`; sin permiso se muestra "Acceso denegado" dentro del Layout.
-- Cabecera: nombre y rol del usuario, botón "Cerrar sesión". Enlaces "Dashboard" y "Asistente IA" (todos), "Registrar movimiento" (admin, supervisor, operario; consulta ve Acceso denegado por URL) y "Usuarios" (solo admin).
+- Cabecera: nombre y rol del usuario, botón "Cerrar sesión". Enlaces "Dashboard" y "Asistente IA" (todos), "Registrar movimiento" (admin, supervisor, operario; consulta ve Acceso denegado por URL); "Revisión del modelo 3D" y "Usuarios" (solo admin).
 
 ## Usuarios (solo admin)
 - Tabla (usuario, nombre, rol, activo, creado), filtros por rol y estado, paginación de 10 con Anterior/Siguiente.
@@ -39,3 +39,12 @@ estados de carga, vacío y error en cada vista, mensajes del backend en español
 - "Sugerir con IA" (ENTRADA, y TRASLADO con origen elegido; requiere producto y cantidad): `POST /ia/sugerir-ubicacion`. Hasta 3 tarjetas con ruta, justificación y ocupación resultante, y una marca de `fuente` ("Sugerencia de la IA" o "Respaldo automático"). Confirmar llama a `/ia/sugerencias/{id}/confirmar` con ese `nivel_id` (RN-07: solo entonces se crea el movimiento); Ignorar llama a `/ignorar` y cierra las tarjetas. `propuestas` vacío muestra el `mensaje`; un 409 se muestra como "No se pudo confirmar: ...".
 - Estados: "La IA está buscando ubicaciones…", error y vacío. Tras registrar o confirmar se invalidan `['dashboard']` y `['stock']`.
 - Para el 3D (PR 14): el `id` de la sugerencia queda en `data-sugerencia-id` y los niveles en `data-nivel-id` de cada tarjeta.
+
+## Revisión del modelo 3D (solo admin; ruta `/almacen/revision`, HU-27..HU-29, AC-50..AC-54, AC-78)
+- Permiso `revision3d` (solo admin, RN-09); los demás roles ven Acceso denegado y no ven el enlace.
+- Banner ámbar si `GET /almacen/layout/sincronizacion` trae `desactualizado` (texto del `mensaje`: "Layout desactualizado: genera uno nuevo").
+- Tarjeta del layout publicado y del borrador (versión, origen IA/Determinista/Manual, fechas, `valido`), con **Errores** en rojo (bloquean) y **Advertencias** en ámbar: código, mensaje y nivel/estante/pasillo/zona cuando vienen.
+- Borrador: placeholder "Vista 3D disponible en el visor (PR 14)", "Publicar" (deshabilitado si hay errores; el 422 `{detail: {mensaje, errores}}` y el 403 se muestran en español) y "Descartar" con confirmación (`DELETE /borrador`). Sin borrador, `GET /borrador` da 404 y se muestra el estado vacío.
+- "Generar con IA": instrucciones opcionales (máx. 500) y "La IA está proponiendo el layout…" (puede tardar ~60 s); el 409 (ya hay borrador) y el 422 se muestran como alerta.
+- Versiones paginadas (10) con estado; al pulsar una se abre su detalle en solo lectura (`GET /almacen/layout/{id}`).
+- Tras generar, publicar o descartar se invalida `['layout']`.

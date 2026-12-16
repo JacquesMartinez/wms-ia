@@ -7,10 +7,13 @@ export const EVENTO_SESION_EXPIRADA = 'wms:sesion-expirada'
 
 export class ApiError extends Error {
   readonly status: number
+  /** Cuerpo JSON del error, para quien necesite más que el mensaje. */
+  readonly cuerpo: unknown
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, cuerpo: unknown = null) {
     super(message)
     this.status = status
+    this.cuerpo = cuerpo
   }
 }
 
@@ -40,6 +43,10 @@ export function extraerDetalle(cuerpo: unknown, status: number): string {
       return cuerpo.errores.map((e) => describir(e as ErrorCampo)).join('. ')
     }
     if ('detail' in cuerpo && typeof cuerpo.detail === 'string') return cuerpo.detail
+    // Publicar un layout inválido: detail = {mensaje, errores: [...]}.
+    if ('detail' in cuerpo && cuerpo.detail && typeof cuerpo.detail === 'object' && 'mensaje' in cuerpo.detail && typeof cuerpo.detail.mensaje === 'string') {
+      return cuerpo.detail.mensaje
+    }
   }
   return `Error ${status}`
 }
@@ -60,7 +67,7 @@ export async function apiFetch<T>(ruta: string, init: RequestInit = {}): Promise
     }
     const cuerpo: unknown = await respuesta.json().catch(() => null)
     const detalle = extraerDetalle(cuerpo, respuesta.status)
-    throw new ApiError(respuesta.status, detalle)
+    throw new ApiError(respuesta.status, detalle, cuerpo)
   }
   if (respuesta.status === 204) return undefined as T
   return (await respuesta.json()) as T

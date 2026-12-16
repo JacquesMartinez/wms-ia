@@ -36,7 +36,7 @@ arquitecto que lo agregue.
 | 409 | **Solo** conflictos de unicidad o de estado (P-01) | `{"detail": "Ya existe un producto con el SKU FIL-001"}` |
 | 409 | Cambio de capacidad, peso o medidas que excedería un nivel (P-12) | `{"detail": "El cambio dejaría el nivel Zona A › Pasillo 1 › Estante E3 › Nivel 2 por encima de su capacidad: 520 kg de 500 kg", "niveles_excedidos": [7]}` |
 | 422 | Datos inválidos (Pydantic) | `{"detail": "Datos inválidos", "errores": [{"campo": "peso_kg", "mensaje": "Debe ser mayor que cero"}]}` |
-| 422 | Layout inválido (RN-10) | `{"detail": {"mensaje": "El layout no es válido", "errores": [{"codigo", "mensaje", "nivel_id?", "estante_id?"}]}}` |
+| 422 | Layout inválido (RN-10) | `{"detail": {"mensaje": "El layout no es válido", "errores": [{"codigo", "mensaje", "nivel_id?", "estante_id?", "pasillo_id?", "zona_id?"}]}}` (`ProblemaLayout`: las claves que no aplican van en `null`; códigos en specs/almacen-3d.md, sección 4) |
 | 503 | Proveedor LLM no disponible (AC-39) | `{"detail": "El asistente de IA no está disponible en este momento. Intente de nuevo más tarde."}` |
 
 Manejadores globales en `app/main.py`: `RequestValidationError` -> 422 en español; 405 -> mensaje
@@ -302,9 +302,9 @@ pide modificar datos (AC-41). Cada llamada queda en `ia_consultas`.
 |---|---|---|---|---|---|
 | GET | `/almacen/layout` | A S O C | | Siempre `200 LayoutPublicadoOut {publicado: bool, layout: LayoutOut \| null, mensaje: str \| null}`. Con publicada: `{publicado: true, layout: {...}, mensaje: null}` (AC-42). Sin publicada (P-03): `{publicado: false, layout: null, mensaje: "Aún no hay un modelo 3D publicado. Un administrador debe revisar y publicar una propuesta."}` | 401 |
 | GET | `/almacen/layout/borrador` | A | | `200 LayoutOut` | 404 `"No hay un borrador de layout"` |
-| POST | `/almacen/layout/propuesta` | A | `{instrucciones?: str (máx. 500)}` | `201 LayoutOut` (borrador; `origen` ia o determinista; `valido`/`errores` informados, AC-54) | 403; 409 ya hay borrador (AC-53); 422 sin almacén o sin niveles registrados; 503 no aplica (usa respaldo determinista) |
-| PUT | `/almacen/layout/borrador` | A | `{layout: Layout}` | `200 LayoutOut` (`origen = manual`, revalidado) | 403; 404 sin borrador; 422 esquema inválido |
-| POST | `/almacen/layout/borrador/publicar` | A | | `200 LayoutOut` (publicado; la anterior pasa a archivado, AC-52) | 403 (AC-52); 404 sin borrador; 422 RN-10 con errores (AC-51; la publicada no cambia) |
+| POST | `/almacen/layout/propuesta` | A | `{instrucciones?: str (máx. 500)}` | `201 LayoutOut` (borrador; `origen` ia o determinista; `valido`/`errores` informados, AC-54) | 403; 409 ya hay borrador (AC-53); 422 sin almacén, sin niveles registrados o con más de 50 niveles en un estante; 503 no aplica (usa respaldo determinista) |
+| PUT | `/almacen/layout/borrador` | A | `{layout: Layout}` | `200 LayoutOut` (`origen = manual`, revalidado) | 403; 404 sin borrador; 422 esquema inválido, también si una medida queda en 0 al redondear a mm (el borrador no cambia) |
+| POST | `/almacen/layout/borrador/publicar` | A | | `200 LayoutOut` (publicado; la anterior pasa a archivado, AC-52) | 403 `"Solo un administrador puede publicar el layout"` (RN-09, AC-52; C-02); 404 sin borrador; 422 RN-10 con errores (AC-51; la publicada no cambia) |
 | DELETE | `/almacen/layout/borrador` | A | | `204` (descartar) | 403; 404 |
 | GET | `/almacen/layout/versiones` | A | `?pagina=&tamano=` | `200 Pagina[LayoutResumen {id, version, estado, origen, creado_en, publicado_en}]` orden `version DESC` (publicada, archivadas y borrador si existe; HU-40, P-23) | 403 |
 | GET | `/almacen/layout/{id}` | A | `id: int` | `200 LayoutOut` de esa versión, en **solo lectura** (archivada o publicada; HU-40, P-04, P-23). Reemplaza a `/almacen/layout/versiones/{id}`. Se declara después de las rutas literales (`/borrador`, `/versiones`, `/sincronizacion`, `/propuesta`) para que no las capture | 403; 404 `"Versión de layout {id} no encontrada"` |
@@ -313,6 +313,15 @@ pide modificar datos (AC-41). Cada llamada queda en `ia_consultas`.
 | GET | `/almacen/eventos` | A S O C | cabecera Authorization (el cliente usa `fetch` con streaming, no `EventSource`) | `200 text/event-stream`: `event: inventario` `data: {"niveles": [3, 8], "movimiento_id": 120}`; `event: alerta_stock` `data: {"producto_id": 5, "bajo_minimo": true}`; `event: layout` `data: {"version": 4}`; comentario `: ping` cada 25 s (AC-48) | 401 |
 | GET | `/almacen/buscar` | A S O C | `?q=` (SKU o nombre) | `200 [{producto: {id, sku, nombre}, niveles: [{nivel_id, estante_id, ruta, cantidad}]}]`; `[]` si no está en el almacén (AC-44) | 422 |
 | GET | `/almacen/ruta` | A S O C | `?nivel_id=&desde_nivel_id=` (opcional; por defecto la entrada) | `200 RutaOut {encontrada: bool, motivo: "ok" \| "sin_camino" \| "sin_layout", puntos: [[x, z], ...], longitud_m: number \| null, mensaje: str \| null}`. Con camino: `{encontrada: true, motivo: "ok", puntos: [...], longitud_m: 42.5, mensaje: null}`. Sin camino (P-14, AC-67): `{encontrada: false, motivo: "sin_camino", puntos: [], longitud_m: null, mensaje: "No se encontró una ruta por los pasillos"}`. Sin layout publicado (P-03, AC-74): `{encontrada: false, motivo: "sin_layout", puntos: [], longitud_m: null, mensaje: "Aún no hay un modelo 3D publicado. Un administrador debe revisar y publicar una propuesta."}` | 404 `"Nivel {id} no encontrado"` (o nivel no presente en el layout publicado); 422 parámetros inválidos |
+
+Precisiones del PR 13 (detalle en `specs/almacen-3d.md`): `errores` y `advertencias` son listas de
+`ProblemaLayout {codigo, mensaje, nivel_id, estante_id, pasillo_id, zona_id}` (ids en `null` si no
+aplican). Al proponer, editar y publicar, el backend reescribe desde la BD los campos registrados
+del `Layout` (medidas, `numero`, `y`, `zona_id`, `pasillo_id`, `almacen`, `version`; P-13) y
+recalcula `estructura_hash` y `advertencias`. En el `PUT` los errores RN-10 no dan 422: el borrador
+se guarda con `valido = false` y sus `errores` (422 solo si el JSON no pasa el esquema). Mensajes
+del 422 de la propuesta: `"El almacén aún no está configurado"` y `"No hay niveles activos
+registrados; registre la estructura antes de proponer un layout"`.
 
 No existe endpoint para restaurar una versión archivada (fuera del alcance, P-04): las versiones
 archivadas solo se consultan (P-23); la UI no ofrece editar ni publicar sobre ellas. Las

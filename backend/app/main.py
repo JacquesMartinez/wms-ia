@@ -6,6 +6,7 @@ from app.core.errores import registrar_manejadores
 from app.deps import bloquear_escritura_consulta
 from app.routers import (
     almacen,
+    almacen3d,
     auth,
     configuracion,
     dashboard,
@@ -26,6 +27,7 @@ api_v1.include_router(salud.router)
 api_v1.include_router(auth.router)
 api_v1.include_router(usuarios.router)
 api_v1.include_router(almacen.router)
+api_v1.include_router(almacen3d.router)
 api_v1.include_router(ubicaciones.router)
 api_v1.include_router(configuracion.router)
 api_v1.include_router(productos.router)
