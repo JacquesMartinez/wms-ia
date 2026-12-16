@@ -754,5 +754,5 @@ aplicada en los PR 11 y 12).
   rechaza antes (`test_ac_04_consulta_no_escribe_en_ninguna_ruta` exige ese texto en toda escritura).
 - `seed.asegurar_layout` se puede llamar sola; `python -m app.seed` sigue abortando en una BD con
   datos que el seed no creó (zonas A/C con movimientos ajenos), como antes.
-- Pendiente para el PR 15: la distancia real a la entrada en el ranking de `sugerencia_service` y en
-  `niveles_disponibles` necesita el A* de `ruta_service`; en el PR 13 se mantiene el sustituto.
+- La distancia real a la entrada en el ranking de `sugerencia_service` y en `niveles_disponibles` llegó
+  con el PR 15 (sección 11); el PR 13 usaba un sustituto por orden.

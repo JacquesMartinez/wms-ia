@@ -1,5 +1,28 @@
 # Registro de uso de IA
 
+Este archivo registra cómo se usó la IA en el proyecto: con qué herramientas y modelos, una fila por
+tarea, los errores de la IA y cómo se corrigieron, y las métricas. La columna "aceptado/modificado por
+el humano" la decide el director del proyecto; mientras no la complete dice "pendiente de revisión".
+
+## Herramientas y modelos
+
+| Herramienta | Uso | Modelo o versión |
+|---|---|---|
+| Claude Code (CLI, Claude Agent SDK) | Entorno de trabajo de todos los agentes; el humano dirige y aprueba cada PR | Los modelos de cada agente se declaran en `.claude/agents/*.md` (filas siguientes) |
+| Agente `arquitecto` | Specs de arquitectura, modelo de datos y API | `opus` |
+| Agente `code-reviewer` | Revisión de PR en GitHub, sin modificar código | `opus` |
+| Agentes `analista-pm`, `backend-dev`, `ux-frontend`, `devops-docs`, `qa-tester` | Requisitos e issues, backend, frontend, DevOps y documentación, pruebas | `sonnet` |
+| Orquestador (marca `[agent:claude]`) | Sesión principal que coordina a los agentes y corrige los hallazgos de las revisiones | No declarado en el repositorio |
+| Skills de `.claude/skills/` | `crear-endpoint-fastapi`, `escribir-pruebas`, `escena-3d-almacen`, `flujo-git-pr` | No aplica |
+| LLM del producto (OpenRouter, SDK `openai`) | Chat en lenguaje natural, sugerencias de ubicación y propuesta del layout 3D | El slug va en la variable `LLM_MODEL`, que no se versiona. El 2026-12-16 se verificó con `meta/muse-ember-1.1:free`, que luego OpenRouter retiró (404); en pruebas y CI se usa `LLM_PROVIDER=mock` |
+
+Los commits llevan el trailer `Co-Authored-By`. Recuento hoy: `Claude` 116, `Claude Opus 5.5` 5 y
+`Claude Sonnet 5.5` 14 (`git log --format=%B | grep -i co-authored | sort | uniq -c`). El trailer no
+distingue el modelo de cada agente en la mayoría de los commits, por eso la tabla de arriba se basa en
+las definiciones de los agentes.
+
+## Registro de tareas
+
 | fecha | fase | agente | objetivo | resultado | aceptado/modificado por el humano | lección |
 |---|---|---|---|---|---|---|
 | 2026-12-14 | Especificación | analista-pm | Redactar criterios de aceptación (Gherkin) y backlog MoSCoW desde outcome.md | specs/acceptance-criteria.md (55 AC) y specs/backlog.md (37 HU); sin issues creados | pendiente | specs/business-rules.md no existía; conviene crearlo para no depender del CLAUDE.md como única fuente de RN |
@@ -53,3 +76,72 @@
 | 2026-12-16 | Revisión | code-reviewer | Revisar el PR #67 (búsqueda con ruta y sugerencias en el 3D) | 0 bloqueantes, 3 importantes (sugerencia tardía confirmable con datos viejos, producto elegido sin actualizar en vivo, nivel sin distancia favorecido en clase C) y 1 sugerencia | pendiente de revisión | Un valor "peor caso" deja de serlo si otra fórmula lo invierte: probar el ranking con cada clase ABC |
 | 2026-12-16 | Corrección | claude (orquestador) | Corregir los 3 hallazgos importantes del PR #67 | La sugerencia se descarta si el formulario cambió mientras la IA respondía; el producto elegido se refresca con cada estado nuevo; sin ruta = peor puntaje de su clase y aviso en el visor. Cada prueba nueva falla con el código anterior | pendiente de revisión | Con respuestas lentas del LLM el formulario sigue vivo: toda respuesta tardía debe comprobar que aún corresponde |
 | 2026-12-16 | Implementación | ux-frontend | PR 16 (#12, #17, #47): pantallas de disponibilidad, historial con corrección y reportes | Tres pantallas con permisos por rol, 30 pruebas Vitest nuevas, menú en su propia fila para que quepa a 1024 px | pendiente de revisión | La corrección y la descarga solo se habían probado con respuestas simuladas: el orquestador las repitió con la API y la base reales |
+| 2026-12-16 | Documentación | devops-docs | Issue #49 y resto de #48 (DIR-19, DIR-20): README, CHANGELOG, arquitectura final, plan de pruebas y consolidación de este registro | README.md (demo, usuarios, stack, arquitectura, ejecución local y en Easypanel, pruebas, agentes), CHANGELOG.md 1.0.0, `docs/diagrams/arquitectura-final.mmd` validado con el analizador de mermaid, `specs/plan-pruebas.md`, sección 8 de `specs/architecture.md`, secciones de herramientas, errores y métricas de este registro; se borró el documento de traspaso entre equipos, que ya no sirve. Suites ejecutadas hoy: 977 de backend (98 %) con PostgreSQL 16 y 181 de frontend, todas en verde | pendiente de revisión | Al contrastar las specs con el código aparecieron diferencias en `specs/architecture.md` (archivos que no existen, `lifespan`, pruebas previstas que no se escribieron): se corrigieron esas partes y las demás se listaron. La documentación se escribe contra el código y los comandos, no contra la spec |
+
+## Errores de la IA y cómo se corrigieron
+
+Cinco casos reales tomados de las filas anteriores y de las revisiones de los PR.
+
+1. **Interbloqueo al bloquear niveles (PR #56 y su corrección, commits `4c7a4e5` y `0241691`).** El
+   servicio de movimientos tomaba `FOR UPDATE` sobre el nivel después de insertar en `inventario`, que ya
+   deja un `FOR KEY SHARE` por la clave foránea: dos entradas simultáneas al mismo nivel se interbloqueaban.
+   Las pruebas locales pasaban por casualidad de tiempos; lo destapó la primera ejecución del CI en
+   PostgreSQL. Se cambió a `FOR NO KEY UPDATE` con una prueba determinista con barrera. La revisión del
+   PR #66 halló que ese arreglo creó un interbloqueo nuevo al eliminar un nivel; se corrigió con `FOR UPDATE`
+   desde el principio en ese camino.
+2. **Fixture que borraba estado global (PR #66, commit `c262071`).** Un fixture de `test_dashboard`
+   llamaba `clear()` sobre las suscripciones del bus SSE: pasaba en orden alfabético y fallaba con
+   `pytest-xdist`, dejando el CI en rojo. Ahora el fixture quita solo el suscriptor que agregó.
+3. **Issue y spec en contradicción (PR #50).** El issue pedía `/health` y la spec `/salud`, y
+   `.env.example` no incluía `MCP_DATABASE_URL` ni usaba `JWT_EXPIRA_MIN`. El revisor lo marcó como
+   2 bloqueantes. Se implementó `GET /api/v1/salud` (se conserva `/health` por pedido del director) y se
+   completó `.env.example` (commits `fa6f476` y `ad5a9a8`).
+4. **Datos transformados sin revalidar (PR #63, commits `b073554` y `13ec105`).** El `PUT` del borrador
+   podía guardar un layout ilegible tras redondear las medidas, la pantalla descartaba los errores RN-10
+   del 422 al publicar y dos intentos del LLM podían superar los 120 s de nginx. Se revalida tras
+   redondear, la pantalla muestra los errores, no se reintenta pasados 90 s y la ruta de la propuesta tiene
+   300 s.
+5. **Ranking invertido y respuestas tardías (PR #67, commits `1f20dd6` y `32fcc3a`).** Un nivel sin
+   ruta a la entrada quedaba favorecido en la clase C porque el valor de "peor caso" se invertía con
+   otra fórmula, y una sugerencia que llegaba tarde podía confirmarse con datos viejos. Ahora "sin ruta"
+   es el peor puntaje de su clase y toda respuesta tardía se descarta si el formulario cambió.
+
+Patrón común: los fallos aparecieron al ejecutar contra PostgreSQL, en el CI o en la revisión de otro
+agente, no en la primera pasada del agente que escribió el código. Por eso cada PR pasó por el agente
+`code-reviewer` y el CI corre las pruebas de concurrencia con PostgreSQL.
+
+## Métricas
+
+Valores del 2026-12-16 sobre la rama `docs/49-entrega-final`, antes de los commits de esta entrega
+(último commit anterior: `79efe1a`). Los comandos se ejecutan en la raíz del repositorio; los de `gh`
+necesitan sesión iniciada.
+
+| Métrica | Comando | Valor |
+|---|---|---|
+| Commits en total | `git rev-list --count HEAD` | 162 |
+| Commits sin merges | `git log --no-merges --oneline \| wc -l` | 139 |
+| Commits de agentes (sin merges) | `git log --no-merges --grep="\[agent:" --oneline \| wc -l` | 134 |
+| Commits de agentes con el comando del plan (incluye 14 merges cuyo texto repite el título de un PR con marca de agente) | `git log --grep="\[agent:" --oneline \| wc -l` | 148 |
+| Commits del humano (sin merges) | `git log --no-merges --grep="\[human\]" --oneline \| wc -l` | 4 |
+| Commits de merge | `git log --merges --oneline \| wc -l` | 23 |
+| Commit inicial sin marca | `git log --no-merges --oneline \| grep -vcE "\[agent:\|\[human\]"` | 1 |
+| Por agente (sin merges) | `git log --no-merges --grep="\[agent:<nombre>\]" --oneline \| wc -l` | `backend-dev` 71, `ux-frontend` 26, `claude` (orquestador) 23, `arquitecto` 6, `devops-docs` 5, `analista-pm` 3 |
+| Pull requests | `gh pr list --state all --limit 100 --json state --jq 'group_by(.state) \| map({(.[0].state): length}) \| add'` | 23: 20 fusionados y 3 abiertos (#66, #67 y #68) |
+| PR con marca `[agent:` en el título | `gh pr list --state all --limit 100 --json title --jq '[.[] \| select(.title \| test("\\[agent:"))] \| length'` | 15 |
+| PR con marca `[human]` en el título | igual, con `\\[human\\]` | 3 (#1, #2 y #3); los demás (#4, #60, #64, #67 y #68) no llevan marca |
+| Issues | `gh issue list --state all --limit 100 --json state --jq 'group_by(.state) \| map({(.[0].state): length}) \| add'` | 45: 31 cerrados y 14 abiertos |
+| Filas de este registro | `grep -c '^\| 2026-' specs/ai-log.md` | 52, incluida la de esta tarea |
+| Pruebas de backend | `cd backend && pytest -q -n auto --dist loadfile --cov=app` (con `TEST_PG_URL`) | 977 en verde, 0 omitidas, 98 % de cobertura |
+| Pruebas de frontend | `cd frontend && npm test` | 181 en 16 archivos, en verde |
+| Criterios de aceptación | `grep -c "^### AC-" specs/acceptance-criteria.md` | 81 |
+
+Notas: los merges de PR conservan el texto del título, por eso el comando con `--grep` sin
+`--no-merges` cuenta más que los commits reales de agentes. Las marcas de un commit las escribe el propio
+agente, así que son una declaración, no una prueba de autoría. Los PR #66, #67 y #68 estaban abiertos al
+tomar estos valores; al fusionarlos y al fusionar esta entrega, los números cambian y deben recalcularse
+con los mismos comandos. Los indicadores del producto (tiempos, cobertura de reglas) están en
+`docs/indicadores.md`.
+
+## Conclusión
+
+<!-- CONCLUSIÓN: la escribe el director -->

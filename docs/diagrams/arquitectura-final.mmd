@@ -1,0 +1,66 @@
+%% Arquitectura final del WMS IA (2026-12-16), comprobada contra el código.
+%% La original sigue en arquitectura-original.mmd; los cambios se explican en specs/architecture.md, sección 8.
+flowchart LR
+    U(["Usuario<br/>admin / supervisor / operario / consulta"])
+    NAV["Navegador<br/>Chrome o Edge"]
+    U --> NAV
+
+    subgraph CI["GitHub Actions (.github/workflows/ci.yml)"]
+        direction TB
+        CIB["job backend<br/>ruff + pytest -n auto<br/>PostgreSQL 16 de servicio<br/>LLM_PROVIDER=mock"]
+        CIF["job frontend<br/>oxlint + Vitest + build"]
+        CIT["check tests<br/>exigido por la regla de main"]
+        CIB --> CIT
+        CIF --> CIT
+    end
+
+    subgraph VPS["VPS Contabo"]
+        subgraph EP["Easypanel - proyecto wms"]
+            subgraph WEB["wms-web (único con dominio público, HTTPS)"]
+                NGINX["nginx:alpine, puerto 80<br/>estáticos de Vite + proxy /api/<br/>API_UPSTREAM resuelto cada 10 s<br/>/api/v1/almacen/eventos sin búfer, 1 h<br/>/almacen/layout/propuesta 300 s<br/>index.html sin caché"]
+                SPA["React 19 + Vite + TypeScript<br/>Tailwind, React Router, TanStack Query, Recharts<br/>almacen3d: three.js / R3F / drei"]
+                NGINX --- SPA
+            end
+
+            subgraph API["wms-api (solo red interna, puerto 8000, 1 worker uvicorn)"]
+                ROUT["routers /api/v1<br/>JWT + require_roles + guardia RN-08"]
+                SERV["services<br/>movimiento, capacidad, ocupación, dashboard,<br/>reportes, layout, ruta (A*), búsqueda"]
+                BUS["core/eventos.py + core/bus_sse.py<br/>bus en memoria, cola de 100 por cliente<br/>SSE GET /almacen/eventos, ping cada 25 s"]
+                CHAT["asistente_ia.py<br/>chat, máx. 5 vueltas, 20 consultas/min"]
+                SUG["sugerencia_service.py<br/>ranking determinista + LLM"]
+                CONS["consultas_ia.py<br/>consultas de lectura compartidas"]
+                LLMC["services/llm/cliente.py<br/>LLM_PROVIDER = openrouter | ollama | mock"]
+                subgraph MCP["mcp_server (SDK mcp 2.x, MCPServer, en proceso)"]
+                    TOOLS["9 herramientas de solo lectura<br/>transporte en memoria, una sesión por consulta<br/>transacción READ ONLY"]
+                end
+                ROUT --> SERV
+                ROUT --> CHAT
+                ROUT --> SUG
+                SERV -->|"publica tras COMMIT"| BUS
+                CHAT -->|"list_tools / call_tool"| TOOLS
+                TOOLS --> CONS
+                SUG --> CONS
+                SERV --> CONS
+                CHAT --> LLMC
+                SUG --> LLMC
+                SERV -->|"propuesta de layout 3D"| LLMC
+            end
+
+            subgraph DBS["wms-db (solo red interna)"]
+                PG[("PostgreSQL 16<br/>13 tablas, 9 migraciones Alembic<br/>volumen persistente")]
+            end
+        end
+    end
+
+    OR["OpenRouter<br/>LLM externo"]
+
+    NAV -->|"HTTPS"| NGINX
+    NGINX -->|"/api/ HTTP interno"| ROUT
+    BUS -.->|"text/event-stream"| NGINX
+    SERV -->|"SQLAlchemy rol wms_app<br/>lectura y escritura"| PG
+    TOOLS -->|"sesión propia: rol wms_lectura (opcional)<br/>o DATABASE_URL, siempre READ ONLY"| PG
+    SUG -->|"SQLAlchemy rol wms_app"| PG
+    LLMC -->|"HTTPS, SDK openai<br/>function calling"| OR
+
+    GH["Repositorio GitHub<br/>PR a develop y main"]
+    GH --> CI
