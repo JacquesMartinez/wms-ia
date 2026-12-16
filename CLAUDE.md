@@ -15,7 +15,9 @@ sugerencias de la IA sobre dónde guardar y qué reponer. Ver specs/outcome.md.
   accede a datos por herramientas MCP de solo lectura. Nunca SQL generado por el LLM.
 - LLM: OpenRouter con el SDK `openai` (base_url = LLM_BASE_URL, modelo = LLM_MODEL).
   Todo acceso al LLM pasa por app/services/llm/cliente.py. En pruebas y CI: LLM_PROVIDER=mock.
-- Frontend: React 19 + Vite + TypeScript + Tailwind + React Router + TanStack Query + Recharts
+- Frontend: React 19 + Vite + TypeScript + Tailwind + React Router + TanStack Query + Recharts;
+  lucide-react (íconos) y @fontsource-variable (fuentes locales). Componentes base en frontend/src/components/ui
+  y reglas visuales en specs/ux-ui.md, "Sistema visual".
 - 3D: three.js + @react-three/fiber + @react-three/drei en frontend/src/almacen3d. La escena
   se dibuja SOLO desde el layout publicado (GET /api/v1/almacen/layout); nada se inventa en el cliente.
 - Reportes: CSV, Excel (openpyxl) y PDF (reportlab)
@@ -26,7 +28,7 @@ sugerencias de la IA sobre dónde guardar y qué reponer. Ver specs/outcome.md.
 - backend/app/{core,models,schemas,routers,services,deps}.py|/  lógica en services/, routers delgados
 - backend/mcp_server/   herramientas MCP
 - backend/tests/        pytest (un archivo por módulo: test_<modulo>.py)
-- frontend/src/{pages,components,api,hooks,auth,almacen3d}
+- frontend/src/{pages,components,api,hooks,auth,almacen3d}; components/ui = piezas base, components/nav = menú
 - specs/                fuente de verdad de requisitos: léela antes de programar
 
 ## Comandos

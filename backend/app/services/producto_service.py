@@ -116,6 +116,11 @@ def listar(
     return Pagina[ProductoOut](items=items, total=total, pagina=pagina, tamano=tamano)
 
 
+def categorias(db: Session) -> list[str]:
+    """Categorías en uso, para el filtro y para no escribir la misma de dos maneras."""
+    return sorted(db.scalars(select(Producto.categoria).distinct()), key=str.casefold)
+
+
 def crear(db: Session, datos: ProductoCreate) -> ProductoOut:
     if db.scalar(select(Producto.id).where(Producto.sku == datos.sku)) is not None:
         raise HTTPException(status_code=409, detail=f"Ya existe un producto con el SKU {datos.sku}")

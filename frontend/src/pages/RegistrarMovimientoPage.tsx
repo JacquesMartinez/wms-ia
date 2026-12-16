@@ -1,3 +1,4 @@
+import { LoaderCircle, Sparkles } from 'lucide-react'
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../api/cliente'
 import { MAX_SUGERIDAS, useConfirmarSugerencia, useIgnorarSugerencia, useSugerirUbicacion, type Sugerencia } from '../api/ia'
@@ -11,8 +12,17 @@ import {
 import { BuscadorProducto } from '../components/movimientos/BuscadorProducto'
 import { Sugerencias } from '../components/movimientos/Sugerencias'
 import { VisorSugerencias } from '../components/movimientos/VisorSugerencias'
+import { Aviso } from '../components/ui/Aviso'
+import { EncabezadoPagina } from '../components/ui/EncabezadoPagina'
+import { Cargando } from '../components/ui/Estados'
+import { botonPrimario, botonSecundario, campo, etiqueta as claseEtiqueta, panel } from '../components/ui/estilos'
+import { COMO_PALABRA, ICONO_TIPO } from '../components/ui/tiposMovimiento'
 
-const TIPOS: TipoRegistrable[] = ['ENTRADA', 'SALIDA', 'TRASLADO']
+const TIPOS: { tipo: TipoRegistrable; ayuda: string }[] = [
+  { tipo: 'ENTRADA', ayuda: 'Llega al almacén' },
+  { tipo: 'SALIDA', ayuda: 'Sale del almacén' },
+  { tipo: 'TRASLADO', ayuda: 'Cambia de lugar' },
+]
 
 function msg(e: unknown): string {
   return e instanceof ApiError ? e.message : 'No se pudo contactar con el servidor.'
@@ -32,19 +42,45 @@ function SelectorNivel({ id, etiqueta, opciones, valor, onCambio, cargando }: {
   cargando?: boolean
 }) {
   return (
-    <div className="space-y-1">
-      <label htmlFor={id} className="block font-medium">{etiqueta}</label>
+    <div className="min-w-0">
+      <label htmlFor={id} className={claseEtiqueta}>{etiqueta}</label>
       <select
         id={id}
         value={valor}
         onChange={(e) => onCambio(e.target.value)}
-        className="min-h-12 w-full rounded-lg border border-slate-300 bg-white p-3 text-lg"
+        className={campo}
       >
         <option value="">{cargando ? 'Cargando…' : 'Selecciona una ubicación'}</option>
         {opciones.map((o) => (
           <option key={o.id} value={o.id}>{o.ruta}</option>
         ))}
       </select>
+    </div>
+  )
+}
+
+function SelectorTipo({ valor, onCambio }: { valor: TipoRegistrable; onCambio: (t: TipoRegistrable) => void }) {
+  return (
+    <div role="group" aria-label="Tipo de movimiento" className="grid grid-cols-3 gap-2 sm:gap-3">
+      {TIPOS.map(({ tipo, ayuda }) => {
+        const Icono = ICONO_TIPO[tipo]
+        const activo = valor === tipo
+        return (
+          <button
+            key={tipo}
+            type="button"
+            aria-pressed={activo}
+            onClick={() => onCambio(tipo)}
+            className={`flex min-h-12 flex-col items-center gap-1 rounded-control border p-3 text-center transition-colors sm:items-start sm:p-4 sm:text-left ${
+              activo ? 'border-marca-600 bg-marca-50 ring-1 ring-marca-600' : 'border-borde bg-white hover:bg-lienzo'
+            }`}
+          >
+            <Icono aria-hidden="true" className={`size-6 ${activo ? 'text-marca-600' : 'text-tinta-tenue'}`} />
+            <span className={`${COMO_PALABRA} font-semibold`}>{tipo}</span>
+            <span aria-hidden="true" className="text-sm text-tinta-tenue max-sm:hidden">{ayuda}</span>
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -196,24 +232,12 @@ export function RegistrarMovimientoPage() {
   return (
     <div
       ref={zonaSugerencias}
-      className={`mx-auto flex flex-col gap-4 ${verVisor ? 'max-w-6xl lg:grid lg:grid-cols-2 lg:gap-x-6' : 'max-w-3xl'}`}
+      className={`mx-auto flex flex-col gap-6 ${verVisor ? 'max-w-7xl lg:grid lg:grid-cols-2' : 'max-w-3xl'}`}
     >
-      <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
-        <h2 className="text-xl font-semibold">Registrar movimiento</h2>
-        <form onSubmit={alRegistrar} className="space-y-4">
-          <div role="group" aria-label="Tipo de movimiento" className="grid grid-cols-3 gap-2">
-            {TIPOS.map((t) => (
-              <button
-                key={t}
-                type="button"
-                aria-pressed={tipo === t}
-                onClick={() => cambiarTipo(t)}
-                className={`min-h-12 rounded-lg border px-4 font-medium ${tipo === t ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-300 bg-white'}`}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
+      <div className="min-w-0 space-y-6 lg:col-start-1 lg:row-start-1">
+        <EncabezadoPagina titulo="Registrar movimiento" descripcion="Un movimiento registrado no se edita: revisa los datos antes de guardar." />
+        <form onSubmit={alRegistrar} className={`${panel} space-y-5 p-5 sm:p-6`}>
+          <SelectorTipo valor={tipo} onCambio={cambiarTipo} />
           <BuscadorProducto
             seleccionado={producto}
             onSeleccionar={(p) => {
@@ -222,19 +246,20 @@ export function RegistrarMovimientoPage() {
               limpiarResultado()
             }}
           />
-          <div className="space-y-1">
-            <label htmlFor="cantidad" className="block font-medium">
+          <div>
+            <label htmlFor="cantidad" className={claseEtiqueta}>
               Cantidad{producto ? ` (${producto.unidad_medida})` : ''}
             </label>
             <input
               id="cantidad"
               inputMode="decimal"
+              autoComplete="off"
               value={cantidad}
               onChange={(e) => {
                 setCantidad(e.target.value)
                 descartarSugerencia()
               }}
-              className="min-h-12 w-full rounded-lg border border-slate-300 p-3 text-lg"
+              className={`${campo} max-w-56 text-lg font-semibold tabular-nums`}
             />
           </div>
           {necesitaOrigen && (
@@ -251,33 +276,27 @@ export function RegistrarMovimientoPage() {
             />
           )}
           {necesitaOrigen && producto && stock.isSuccess && opcionesOrigen.length === 0 && (
-            <p className="text-slate-500">Este producto no tiene stock en ninguna ubicación.</p>
+            <Aviso tono="alerta">Este producto no tiene stock en ninguna ubicación.</Aviso>
           )}
           {necesitaDestino && (
             <SelectorNivel id="destino" etiqueta="Destino" opciones={nivelesActivos} valor={destino} onCambio={setDestino} cargando={niveles.isPending} />
           )}
-          {niveles.isError && <p role="alert" className="text-red-700">No se pudieron cargar las ubicaciones.</p>}
-          <div className="flex flex-wrap gap-3">
-            <button type="submit" disabled={ocupado} className="min-h-12 rounded-lg bg-slate-800 px-6 font-medium text-white disabled:opacity-50">
+          {niveles.isError && <Aviso tono="error" rol="alert">No se pudieron cargar las ubicaciones.</Aviso>}
+          <div className="flex flex-wrap gap-3 border-t border-linea pt-5">
+            <button type="submit" disabled={ocupado} className={`${botonPrimario} px-6`}>
               Registrar
             </button>
             {tipo !== 'SALIDA' && (
-              <button
-                type="button"
-                disabled={!puedeSugerir || ocupado}
-                onClick={alSugerir}
-                className="min-h-12 rounded-lg border border-slate-800 px-6 font-medium disabled:opacity-50"
-              >
+              <button type="button" disabled={!puedeSugerir || ocupado} onClick={alSugerir} className={botonSecundario}>
+                {sugerir.isPending ? <LoaderCircle aria-hidden="true" className="size-5 animate-spin" /> : <Sparkles aria-hidden="true" className="size-5 text-cyan-700" />}
                 Sugerir con IA
               </button>
             )}
           </div>
         </form>
-        {sugerir.isPending && (
-          <p role="status" aria-busy="true" className="text-slate-500">La IA está buscando ubicaciones…</p>
-        )}
-        {error && <p role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-red-800">{error}</p>}
-        {exito && <p role="status" className="rounded-xl border border-green-300 bg-green-50 p-4 text-green-800">{exito}</p>}
+        {sugerir.isPending && <Cargando>La IA está buscando ubicaciones…</Cargando>}
+        {error && <Aviso tono="error" rol="alert">{error}</Aviso>}
+        {exito && <Aviso tono="exito" rol="status">{exito}</Aviso>}
       </div>
       {sugerencia && (
         <div className="order-3 min-w-0 lg:order-none lg:col-start-1 lg:row-start-2">
@@ -293,13 +312,13 @@ export function RegistrarMovimientoPage() {
       )}
       {/* El visor queda a la derecha (fijo al hacer scroll) y, en pantallas chicas, entre el formulario y las tarjetas. */}
       {verVisor && (
-        <div className="order-2 min-w-0 lg:sticky lg:top-4 lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
+        <div className="order-2 min-w-0 lg:sticky lg:top-8 lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
           <VisorSugerencias sugeridos={sugeridos} enfocado={enfocado} onSeleccionar={alPulsarNivel} confirmado={confirmado} />
           {confirmado && (
             <button
               type="button"
               onClick={() => setConfirmado(null)}
-              className="mt-2 min-h-12 rounded-lg border border-slate-300 px-6 font-medium"
+              className={`${botonSecundario} mt-3`}
             >
               Cerrar vista 3D
             </button>

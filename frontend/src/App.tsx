@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { RutaProtegida } from './components/RutaProtegida'
+import { Cargando } from './components/ui/Estados'
 import { AsistentePage } from './pages/AsistentePage'
 import { RegistrarMovimientoPage } from './pages/RegistrarMovimientoPage'
 import { RevisionLayoutPage } from './pages/RevisionLayoutPage'
@@ -10,6 +11,8 @@ import { HistorialPage } from './pages/HistorialPage'
 import { ReportesPage } from './pages/ReportesPage'
 import { LoginPage } from './pages/LoginPage'
 import { NoEncontradoPage } from './pages/NoEncontradoPage'
+import { ProductosPage } from './pages/ProductosPage'
+import { UbicacionesPage } from './pages/UbicacionesPage'
 import { UsuariosPage } from './pages/UsuariosPage'
 
 // Carga diferida: Recharts solo se descarga al abrir el Dashboard.
@@ -24,7 +27,7 @@ export default function App() {
       <Route element={<RutaProtegida />}>
         <Route element={<Layout />}>
           <Route index element={(
-              <Suspense fallback={<p role="status" aria-busy="true" className="text-slate-500">Cargando dashboard...</p>}>
+              <Suspense fallback={<Cargando>Cargando dashboard...</Cargando>}>
                 <DashboardPage />
               </Suspense>
             )} />
@@ -41,9 +44,15 @@ export default function App() {
           <Route element={<RutaProtegida permiso="movimientos" />}>
             <Route path="movimientos/nuevo" element={<RegistrarMovimientoPage />} />
           </Route>
+          <Route element={<RutaProtegida permiso="productos" />}>
+            <Route path="productos" element={<ProductosPage />} />
+          </Route>
+          <Route element={<RutaProtegida permiso="ubicaciones" />}>
+            <Route path="ubicaciones" element={<UbicacionesPage />} />
+          </Route>
           <Route element={<RutaProtegida permiso="almacen3d" />}>
             <Route path="almacen/3d" element={(
-                <Suspense fallback={<p role="status" aria-busy="true" className="text-slate-500">Cargando el visor 3D…</p>}>
+                <Suspense fallback={<Cargando>Cargando el visor 3D…</Cargando>}>
                   <Almacen3DPage />
                 </Suspense>
               )} />

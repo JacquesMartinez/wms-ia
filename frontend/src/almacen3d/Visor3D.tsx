@@ -1,4 +1,5 @@
 import { Canvas } from '@react-three/fiber'
+import { Maximize, RotateCcw } from 'lucide-react'
 import { Component, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { Camara } from './Camara'
 import { Escena } from './Escena'
@@ -24,6 +25,8 @@ export interface Visor3DProps {
   /** Alto del contenedor; por defecto ocupa el alto disponible. */
   className?: string
 }
+
+const botonVisor = 'inline-flex min-h-12 items-center gap-2 rounded-control bg-white/95 px-4 text-[0.9375rem] font-medium shadow-md transition-colors hover:bg-white'
 
 const SIN_RESALTADOS: number[] = []
 const SIN_SUGERIDOS: readonly NivelSugerido[] = []
@@ -80,7 +83,7 @@ function Visor3DBase({
       tabIndex={0}
       role="application"
       aria-label="Almacén en 3D. Flechas: mover. Mayús y flechas: girar. Más y menos: acercar y alejar."
-      className={`relative w-full overflow-hidden rounded-xl border border-slate-300 bg-slate-100 outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${className}`}
+      className={`relative isolate w-full overflow-hidden rounded-panel border border-linea bg-slate-100 outline-none focus-visible:ring-3 focus-visible:ring-marca-500 ${className}`}
     >
       <FronteraVisor>
         <Canvas
@@ -105,21 +108,23 @@ function Visor3DBase({
         </Canvas>
       </FronteraVisor>
       <div className="absolute right-3 top-3 z-40 flex flex-col items-end gap-2">
-        <button type="button" onClick={restablecer} className="min-h-12 rounded-lg border border-slate-300 bg-white/95 px-4 font-medium shadow-sm">
+        <button type="button" onClick={restablecer} className={botonVisor}>
+          <RotateCcw aria-hidden="true" className="size-4" />
           Restablecer vista
         </button>
         {hayFoco && !verTodo && (
-          <button type="button" onClick={mostrarTodo} className="min-h-12 rounded-lg border border-slate-300 bg-white/95 px-4 font-medium shadow-sm">
+          <button type="button" onClick={mostrarTodo} className={botonVisor}>
+            <Maximize aria-hidden="true" className="size-4" />
             Ver todo el almacén
           </button>
         )}
       </div>
       {hover && (
-        <p className="pointer-events-none absolute left-3 top-3 rounded-lg bg-slate-900/85 px-3 py-1 text-sm text-white">
+        <p className="pointer-events-none absolute left-3 top-3 rounded-control bg-noche/90 px-3 py-1.5 text-sm font-medium text-white">
           Estante {estante} › Nivel {hover.numero}
         </p>
       )}
-      <p className="pointer-events-none absolute bottom-2 left-3 hidden rounded bg-white/80 px-2 py-1 text-xs text-slate-600 sm:block">
+      <p className="pointer-events-none absolute bottom-2 left-3 hidden rounded-md bg-white/85 px-2.5 py-1 text-xs text-tinta-suave sm:block">
         Arrastrar: girar · Rueda: acercar · Clic derecho: mover · Teclado: flechas, + y −
       </p>
     </div>

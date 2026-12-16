@@ -1,7 +1,9 @@
+import { Undo2 } from 'lucide-react'
 import type { MovimientoHistorial } from '../../api/historial'
 import { num } from '../dashboard/utils'
-import { botonSecundario } from '../usuarios/estilos'
-import { fechaLegible, ubicacionesDe } from './utils'
+import { botonSecundario, codigo, panel } from '../ui/estilos'
+import { InsigniaTipo, Recorrido } from '../ui/Movimiento'
+import { fechaLegible } from './utils'
 
 interface Props {
   movimientos: MovimientoHistorial[]
@@ -15,11 +17,12 @@ function Accion({ m, onCorregir }: { m: MovimientoHistorial; onCorregir: (m: Mov
   if (m.tipo === 'AJUSTE') return null
   if (m.ajustado_por_id !== null) {
     return (
-      <div>
+      <div className="max-w-52">
         <button type="button" disabled aria-describedby={`ya-${m.id}`} className={`${botonSecundario} cursor-not-allowed`}>
+          <Undo2 aria-hidden="true" className="size-4" />
           Corregir
         </button>
-        <p id={`ya-${m.id}`} className="mt-1 text-xs text-slate-500">
+        <p id={`ya-${m.id}`} className="mt-1.5 text-xs text-tinta-tenue">
           Ya corregido por el ajuste #{m.ajustado_por_id}. Solo se permite un ajuste por movimiento.
         </p>
       </div>
@@ -27,49 +30,52 @@ function Accion({ m, onCorregir }: { m: MovimientoHistorial; onCorregir: (m: Mov
   }
   return (
     <button type="button" className={botonSecundario} aria-label={`Corregir movimiento ${m.id}`} onClick={() => onCorregir(m)}>
+      <Undo2 aria-hidden="true" className="size-4" />
       Corregir
     </button>
   )
 }
 
+function Fila({ m, puedeCorregir, onCorregir }: { m: MovimientoHistorial } & Omit<Props, 'movimientos'>) {
+  return (
+    <tr>
+      <td data-celda="registrado">
+        <p className="whitespace-nowrap tabular-nums">{fechaLegible(m.fecha)}</p>
+        <p className="text-sm text-tinta-tenue">{m.usuario.nombre}</p>
+      </td>
+      <td data-celda="tipo">
+        <InsigniaTipo tipo={m.tipo} />
+        {m.tipo === 'AJUSTE' && m.movimiento_ref_id !== null && <p className="mt-1 text-sm text-tinta-tenue">corrige #{m.movimiento_ref_id}</p>}
+      </td>
+      <td className="min-w-40">
+        <p className="font-medium">{m.producto.nombre}</p>
+        <p className={codigo}>{m.producto.sku}</p>
+        {m.motivo && <p className="mt-1 text-sm text-tinta-suave">Motivo: {m.motivo}</p>}
+      </td>
+      <td data-celda="cantidad" className="num font-semibold">{num(m.cantidad)}</td>
+      <td data-celda="ubicacion"><Recorrido origen={m.origen} destino={m.destino} /></td>
+      {puedeCorregir && <td data-celda="accion"><Accion m={m} onCorregir={onCorregir} /></td>}
+    </tr>
+  )
+}
+
 export function TablaHistorial({ movimientos, puedeCorregir, onCorregir }: Props) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-      <table className="w-full text-left">
+    <div className={`${panel} overflow-x-auto`}>
+      <table className="tabla tabla-fichas">
         <caption className="sr-only">Historial de movimientos</caption>
-        <thead className="bg-slate-50 text-sm text-slate-600">
+        <thead>
           <tr>
-            <th scope="col" className="px-3 py-3 font-medium">Fecha</th>
-            <th scope="col" className="px-3 py-3 font-medium">Tipo</th>
-            <th scope="col" className="px-3 py-3 font-medium">Producto</th>
-            <th scope="col" className="px-3 py-3 text-right font-medium">Cantidad</th>
-            <th scope="col" className="px-3 py-3 font-medium">Ubicación</th>
-            <th scope="col" className="px-3 py-3 font-medium">Usuario</th>
-            {puedeCorregir && <th scope="col" className="px-3 py-3 font-medium">Acción</th>}
+            <th scope="col">Registrado</th>
+            <th scope="col">Tipo</th>
+            <th scope="col">Producto</th>
+            <th scope="col" className="num">Cantidad</th>
+            <th scope="col">Ubicación</th>
+            {puedeCorregir && <th scope="col">Acción</th>}
           </tr>
         </thead>
         <tbody>
-          {movimientos.map((m) => (
-            <tr key={m.id} className="border-t border-slate-100 align-top">
-              <td className="whitespace-nowrap px-3 py-3">{fechaLegible(m.fecha)}</td>
-              <td className="px-3 py-3 font-medium">
-                {m.tipo}
-                {m.tipo === 'AJUSTE' && m.movimiento_ref_id !== null && <span className="block text-xs font-normal text-slate-500">corrige #{m.movimiento_ref_id}</span>}
-              </td>
-              <td className="px-3 py-3">
-                <strong>{m.producto.sku}</strong> · {m.producto.nombre}
-                {m.motivo && <span className="block text-sm text-slate-500">Motivo: {m.motivo}</span>}
-              </td>
-              <td className="px-3 py-3 text-right font-semibold">{num(m.cantidad)}</td>
-              <td className="px-3 py-3 text-sm">{ubicacionesDe(m)}</td>
-              <td className="px-3 py-3">{m.usuario.nombre}</td>
-              {puedeCorregir && (
-                <td className="px-3 py-3">
-                  <Accion m={m} onCorregir={onCorregir} />
-                </td>
-              )}
-            </tr>
-          ))}
+          {movimientos.map((m) => <Fila key={m.id} m={m} puedeCorregir={puedeCorregir} onCorregir={onCorregir} />)}
         </tbody>
       </table>
     </div>
