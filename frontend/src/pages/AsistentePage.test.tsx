@@ -65,6 +65,22 @@ describe('AsistentePage', () => {
     expect(screen.getByText('Consulté: buscar_producto, stock_por_ubicacion')).toBeInTheDocument()
   })
 
+  it('da formato a negritas, listas y tablas, y deja el HTML como texto', async () => {
+    iniciarSesion(usuario('operario'))
+    responder(salida({
+      respuesta: '**Filtro de aceite**\n- Total: **877**\n\n| Cantidad | Ruta |\n|---|---|\n| 76 | Zona A |\n| 35 | Zona B |\n\n<img src=x> fin',
+    }))
+    renderApp('/asistente')
+    await preguntar('¿Cuántos filtros quedan?')
+    expect(await screen.findByText('877')).toHaveProperty('tagName', 'STRONG')
+    expect(screen.getByRole('listitem')).toHaveTextContent('Total: 877')
+    expect(screen.getAllByRole('row')).toHaveLength(3)
+    expect(screen.getByRole('cell', { name: 'Zona B' })).toBeInTheDocument()
+    expect(screen.getByText('<img src=x> fin')).toBeInTheDocument()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.queryByText(/\*\*|\|/)).not.toBeInTheDocument()
+  })
+
   it('un ejemplo envía la pregunta con historial vacío', async () => {
     iniciarSesion(usuario('consulta'))
     const fn = responder(salida())

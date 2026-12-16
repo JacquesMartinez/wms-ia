@@ -5,6 +5,9 @@ import { RutaProtegida } from './components/RutaProtegida'
 import { AsistentePage } from './pages/AsistentePage'
 import { RegistrarMovimientoPage } from './pages/RegistrarMovimientoPage'
 import { RevisionLayoutPage } from './pages/RevisionLayoutPage'
+import { DisponibilidadPage } from './pages/DisponibilidadPage'
+import { HistorialPage } from './pages/HistorialPage'
+import { ReportesPage } from './pages/ReportesPage'
 import { LoginPage } from './pages/LoginPage'
 import { NoEncontradoPage } from './pages/NoEncontradoPage'
 import { UsuariosPage } from './pages/UsuariosPage'
@@ -26,6 +29,15 @@ export default function App() {
               </Suspense>
             )} />
           <Route path="asistente" element={<AsistentePage />} />
+          <Route element={<RutaProtegida permiso="disponibilidad" />}>
+            <Route path="disponibilidad" element={<DisponibilidadPage />} />
+          </Route>
+          <Route element={<RutaProtegida permiso="historial" />}>
+            <Route path="historial" element={<HistorialPage />} />
+          </Route>
+          <Route element={<RutaProtegida permiso="reportes" />}>
+            <Route path="reportes" element={<ReportesPage />} />
+          </Route>
           <Route element={<RutaProtegida permiso="movimientos" />}>
             <Route path="movimientos/nuevo" element={<RegistrarMovimientoPage />} />
           </Route>
