@@ -12,6 +12,11 @@ export function Layout() {
           <Link to="/" className="rounded-lg px-4 py-3 hover:bg-slate-100">
             Dashboard
           </Link>
+          {puede(usuario?.rol, 'movimientos') && (
+            <Link to="/movimientos/nuevo" className="rounded-lg px-4 py-3 hover:bg-slate-100">
+              Registrar movimiento
+            </Link>
+          )}
           <Link to="/asistente" className="rounded-lg px-4 py-3 hover:bg-slate-100">
             Asistente IA
           </Link>
