@@ -361,7 +361,7 @@ Se verifica en `tests/test_inventario_consistencia.py` y con el comando
 | fecha | timestamptz | no | now() | UTC, la pone el servidor (RN-05) |
 | movimiento_ref_id | bigint | sí | | FK `movimientos.id`; UNIQUE (un AJUSTE por original, P-08) |
 | motivo | text | sí | | obligatorio en AJUSTE |
-| sugerencia_id | integer | sí | | FK `sugerencias_ubicacion.id`; UNIQUE (RN-07). La migración 0006 crea la columna y el UNIQUE **sin** la FK (la tabla de sugerencias llega con el módulo de IA, que la agrega) |
+| sugerencia_id | integer | sí | | FK `sugerencias_ubicacion.id`; UNIQUE (RN-07). La migración 0006 crea la columna y el UNIQUE sin la FK; la migración 0008 (módulo de IA) crea `sugerencias_ubicacion` y agrega la FK |
 
 Restricciones CHECK (RN-02, RN-05, RN-12):
 
@@ -419,6 +419,7 @@ PUT/PATCH/DELETE sobre `/movimientos/{id}` responden 405 (`tests/test_movimiento
 CHECK `ck_sug_confirmada`: `estado <> 'confirmada' OR (nivel_confirmado_id IS NOT NULL AND confirmada_por IS NOT NULL AND resuelta_en IS NOT NULL)`.
 Índices: `ix_sug_usuario_creado (usuario_id, creado_en DESC)`, `ix_sug_estado`.
 El movimiento resultante se enlaza desde `movimientos.sugerencia_id` (trazabilidad RN-07).
+Migración 0008. `propuestas` guarda hasta 3 elementos ya validados contra los candidatos (nunca niveles inventados).
 Al confirmar (`estado = confirmada`) o ignorar (`estado = ignorada`), el servicio actualiza en la
 misma transacción `ia_consultas.resultado_sugerencia` (`aceptada` / `ignorada`) de la consulta
 enlazada (P-25).
