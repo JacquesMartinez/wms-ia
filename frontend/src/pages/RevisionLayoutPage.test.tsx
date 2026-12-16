@@ -100,12 +100,15 @@ describe('RevisionLayoutPage', () => {
     expect(fn.mock.calls.some((c) => c[0].endsWith('/borrador/publicar') && (c[1] as RequestInit).method === 'POST')).toBe(true)
   })
 
-  it('muestra el 422 de publicar en español', async () => {
+  it('muestra el 422 de publicar con sus errores y deja de decir que el borrador es válido', async () => {
     iniciarSesion(usuario('admin'))
-    api({ borrador: lay(), publicar: Response.json({ detail: { mensaje: 'El layout tiene errores y no se puede publicar', errores: [] } }, { status: 422 }) })
+    api({ borrador: lay(), publicar: Response.json({ detail: { mensaje: 'El layout no es válido', errores: [problema('NIVEL_FALTANTE', { nivel_id: 55 })] } }, { status: 422 }) })
     renderApp('/almacen/revision')
     fireEvent.click(await screen.findByRole('button', { name: 'Publicar' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('El layout tiene errores y no se puede publicar')
+    expect(await screen.findByRole('alert')).toHaveTextContent('El layout no es válido')
+    const tarjeta = screen.getByRole('article', { name: 'Borrador del layout' })
+    expect(within(tarjeta).getByRole('region', { name: 'Errores' })).toHaveTextContent('NIVEL_FALTANTE: Mensaje NIVEL_FALTANTE (nivel 55)')
+    expect(within(tarjeta).queryByText('Layout válido')).not.toBeInTheDocument()
   })
 
   it('Generar con IA muestra el estado de carga y envía las instrucciones', async () => {

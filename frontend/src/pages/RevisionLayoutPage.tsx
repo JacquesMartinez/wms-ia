@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ApiError } from '../api/cliente'
-import { useBorrador, useDescartarBorrador, useProponerLayout, usePublicado, usePublicarBorrador, useSincronizacion } from '../api/layout'
+import { problemasDe, useBorrador, useDescartarBorrador, useProponerLayout, usePublicado, usePublicarBorrador, useSincronizacion } from '../api/layout'
 import { TarjetaLayout } from '../components/layout3d/TarjetaLayout'
 import { Versiones } from '../components/layout3d/Versiones'
 
@@ -23,8 +23,11 @@ export function RevisionLayoutPage() {
   const [exito, setExito] = useState<string | null>(null)
   const ocupado = proponer.isPending || publicar.isPending || descartar.isPending
   const b = borrador.data ?? null
+  // Publicar revalida contra la estructura actual: el borrador puede haber dejado de ser válido.
+  const rechazo = problemasDe(publicar.error)
 
   function alProponer() {
+    publicar.reset()
     setError(null)
     setExito(null)
     proponer.mutate(instrucciones, {
@@ -43,6 +46,7 @@ export function RevisionLayoutPage() {
   }
 
   function alDescartar() {
+    publicar.reset()
     setError(null)
     setExito(null)
     descartar.mutate(undefined, {
@@ -81,7 +85,7 @@ export function RevisionLayoutPage() {
         {borrador.isSuccess && !b && <p className="text-slate-500">No hay un borrador. Genera una propuesta con la IA.</p>}
         {b && (
           <>
-            <TarjetaLayout titulo="Borrador del layout" l={b} />
+            <TarjetaLayout titulo="Borrador del layout" l={rechazo.length > 0 ? { ...b, valido: false, errores: rechazo } : b} />
             <div className="flex h-40 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-100 text-slate-500">
               Vista 3D disponible en el visor (PR 14)
             </div>

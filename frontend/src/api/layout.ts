@@ -59,6 +59,13 @@ export interface Sincronizacion {
   mensaje: string | null
 }
 
+/** Errores RN-10 del 422 al publicar: `{detail: {mensaje, errores}}`. Vacío en cualquier otro caso. */
+export function problemasDe(e: unknown): ProblemaLayout[] {
+  if (!(e instanceof ApiError)) return []
+  const cuerpo = e.cuerpo as { detail?: { errores?: ProblemaLayout[] } } | null
+  return Array.isArray(cuerpo?.detail?.errores) ? cuerpo.detail.errores : []
+}
+
 /** Toda mutación del layout invalida esta raíz (publicado, borrador, sincronización y versiones). */
 export const CLAVE_LAYOUT = ['layout'] as const
 
