@@ -166,3 +166,47 @@ def test_ac_05_matriz_reportes_por_rol(client: TestClient, headers, ruta, rol, e
 @pytest.mark.parametrize("ruta", ["/api/v1/reportes/disponibilidad", "/api/v1/reportes/reposicion"])
 def test_ac_05_reportes_sin_token_da_401(client: TestClient, ruta: str) -> None:
     assert client.get(ruta).status_code == 401
+
+
+# AC-52 / AC-64 / AC-65: todo lo del layout salvo `GET /almacen/layout` es solo admin (RN-09).
+MSG_PUBLICAR = "Solo un administrador puede publicar el layout"
+LAYOUT = "/api/v1/almacen/layout"
+RUTAS_LAYOUT_ADMIN = [
+    ("POST", f"{LAYOUT}/propuesta"),
+    ("GET", f"{LAYOUT}/borrador"),
+    ("PUT", f"{LAYOUT}/borrador"),
+    ("POST", f"{LAYOUT}/borrador/publicar"),
+    ("DELETE", f"{LAYOUT}/borrador"),
+    ("GET", f"{LAYOUT}/sincronizacion"),
+    ("GET", f"{LAYOUT}/versiones"),
+    ("GET", f"{LAYOUT}/1"),
+]
+
+
+@pytest.mark.parametrize(("metodo", "ruta"), RUTAS_LAYOUT_ADMIN)
+@pytest.mark.parametrize("rol", ["supervisor", "operario", "consulta"])
+def test_ac_64_layout_de_admin_da_403_a_los_demas_roles(
+    client: TestClient, headers, metodo: str, ruta: str, rol: str
+) -> None:
+    r = client.request(metodo, ruta, json={}, headers=headers(rol))
+    esperado = MSG_PUBLICAR if ruta.endswith("/publicar") and rol != "consulta" else SIN_PERMISO
+    assert (r.status_code, r.json()) == (403, {"detail": esperado})
+
+
+@pytest.mark.parametrize(("metodo", "ruta"), RUTAS_LAYOUT_ADMIN)
+def test_ac_64_layout_de_admin_sin_token_da_401(client: TestClient, metodo: str, ruta: str) -> None:
+    assert client.request(metodo, ruta, json={}).status_code == 401
+
+
+@pytest.mark.parametrize(("metodo", "ruta"), RUTAS_LAYOUT_ADMIN)
+def test_ac_64_admin_no_recibe_403_en_el_layout(
+    client: TestClient, headers, metodo: str, ruta: str
+) -> None:
+    assert client.request(metodo, ruta, json={}, headers=headers("admin")).status_code != 403
+
+
+@pytest.mark.parametrize("rol", ROLES)
+def test_ac_42_get_layout_publicado_es_para_todos_los_roles(
+    client: TestClient, headers, rol: str
+) -> None:
+    assert client.get(LAYOUT, headers=headers(rol)).status_code == 200

@@ -349,3 +349,32 @@ def test_confirmar_e_ignorar_simultaneos_dejan_un_estado_coherente_sin_interbloq
         else:
             assert (estado, resultado) == ("ignorada", "ignorada")
             assert esc.movimientos() == antes
+
+
+# --- Layout 3D (RN-09): un borrador y un publicado como máximo ---
+
+L3D = "/api/v1/almacen/layout"
+
+
+def test_dos_propuestas_simultaneas_dejan_un_borrador_y_un_409(esc: Escenario) -> None:
+    esc.nivel(1)
+    resultados = esc.en_paralelo([(f"{L3D}/propuesta", {}), (f"{L3D}/propuesta", {})])
+    assert sorted(r[0] for r in resultados) == [201, 409]
+    with esc.fabrica() as db:
+        from app.models.modelo3d import Modelo3D
+
+        assert db.scalar(select(func.count()).select_from(Modelo3D)) == 1
+
+
+def test_dos_publicaciones_simultaneas_una_publica_y_la_otra_da_404(esc: Escenario) -> None:
+    esc.nivel(1)
+    assert esc.en_paralelo([(f"{L3D}/propuesta", {})])[0][0] == 201
+    resultados = esc.en_paralelo(
+        [(f"{L3D}/borrador/publicar", {}), (f"{L3D}/borrador/publicar", {})]
+    )
+    assert sorted(r[0] for r in resultados) == [200, 404]
+    with esc.fabrica() as db:
+        from app.models.modelo3d import Modelo3D
+
+        estados = list(db.scalars(select(Modelo3D.estado)))
+        assert estados == ["publicado"]
