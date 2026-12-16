@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { TextoFormateado } from '../components/comun/TextoFormateado'
 import { useNavigate } from 'react-router-dom'
 import { rutaVer3D } from '../almacen3d/niveles'
 import { ApiError } from '../api/cliente'
@@ -33,7 +34,7 @@ function Respuesta({ turno }: { turno: Turno }) {
   const hayNiveles = nivelIds.length > 0
   return (
     <div className="max-w-3xl space-y-2 rounded-xl border border-slate-200 bg-white p-4">
-      <p className="whitespace-pre-wrap">{turno.texto}</p>
+      <TextoFormateado texto={turno.texto} />
       {turno.herramientas && turno.herramientas.length > 0 && (
         <p className="text-sm text-slate-500">Consulté: {turno.herramientas.join(', ')}</p>
       )}

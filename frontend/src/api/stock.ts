@@ -22,13 +22,15 @@ export interface StockProductoBuscado {
 }
 
 export const MIN_BUSQUEDA_STOCK = 2
+/** Máximo de productos por búsqueda: si llegan todos, la pantalla avisa de que puede haber más. */
+export const LIMITE_BUSQUEDA_STOCK = 20
 
 /** Cuelga de CLAVE_STOCK: registrar o corregir un movimiento (useInvalidarStock) la refresca. */
 export function useBuscarStock(q: string) {
   const termino = q.trim()
   return useQuery({
     queryKey: [...CLAVE_STOCK, 'buscar', termino],
-    queryFn: ({ signal }) => apiFetch<StockProductoBuscado[]>(`/stock/buscar?q=${encodeURIComponent(termino)}&limite=20`, { signal }),
+    queryFn: ({ signal }) => apiFetch<StockProductoBuscado[]>(`/stock/buscar?q=${encodeURIComponent(termino)}&limite=${LIMITE_BUSQUEDA_STOCK}`, { signal }),
     enabled: termino.length >= MIN_BUSQUEDA_STOCK,
     placeholderData: keepPreviousData,
   })

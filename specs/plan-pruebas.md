@@ -10,7 +10,7 @@ negocio: `specs/business-rules.md` (RN-01 a RN-12).
 | Suite | Resultado | Detalle |
 |---|---|---|
 | Backend (pytest) | **977 pruebas, todas en verde, 0 omitidas** | 98 % de cobertura de `app/` (4649 líneas, 93 sin cubrir); 2 min 13 s con `-n auto` y PostgreSQL 16 disponible |
-| Frontend (Vitest) | **181 pruebas en 16 archivos, todas en verde** | `npm run lint` (oxlint): 0 avisos y 0 errores |
+| Frontend (Vitest) | **184 pruebas en 16 archivos, todas en verde** | `npm run lint` (oxlint): 0 avisos y 0 errores |
 
 Sin `TEST_PG_URL` se omiten las 16 pruebas de `tests/test_concurrencia_pg.py` (961 ejecutadas y 16
 omitidas). El CI siempre define `TEST_PG_URL`, así que allí no se omite ninguna.

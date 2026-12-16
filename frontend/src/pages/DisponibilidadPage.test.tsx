@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Rol } from '../api/tipos'
 import type { StockProductoBuscado } from '../api/stock'
@@ -59,6 +59,25 @@ describe('DisponibilidadPage', () => {
     expect(await screen.findByText('Sin stock')).toBeInTheDocument()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Ver en 3D' })).not.toBeInTheDocument()
+  })
+
+  it('mientras llega la búsqueda nueva no muestra los resultados de la anterior como si fueran suyos', async () => {
+    iniciarSesion(usuario('operario'))
+    let responderAceite!: (r: Response) => void
+    mockFetch((url) => {
+      if (!url.includes('/stock/buscar')) return undefined
+      return url.includes('q=filtro') ? Response.json([FILTRO]) : (new Promise<Response>((ok) => { responderAceite = ok }) as unknown as Response)
+    })
+    renderApp('/disponibilidad')
+    await buscar('filtro')
+    await screen.findByText(/AUT-001/)
+    await buscar('neum')
+    await waitFor(() => expect(responderAceite).toBeDefined())
+    expect(screen.queryByText(/AUT-001/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/No hay productos que coincidan/)).not.toBeInTheDocument()
+    expect(screen.getByText('Buscando…')).toBeInTheDocument()
+    responderAceite(Response.json([VACIO]))
+    expect(await screen.findByText(/NEU-099/)).toBeInTheDocument()
   })
 
   it('estado inicial y búsqueda sin coincidencias', async () => {

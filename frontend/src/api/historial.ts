@@ -26,6 +26,9 @@ export interface FiltrosHistorial {
 
 export const CLAVE_HISTORIAL = ['movimientos', 'historial'] as const
 
+/** El campo de fecha deja escribir años de 5 o 6 dígitos: `toISOString` lanzaría un error con ellos. */
+export const fechaValida = (fecha: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(fecha) && !Number.isNaN(Date.parse(fecha))
+
 export function inicioDelDia(fecha: string): string {
   return new Date(`${fecha}T00:00:00`).toISOString()
 }
@@ -37,8 +40,8 @@ export function finDelDia(fecha: string): string {
 export function useHistorial(f: FiltrosHistorial) {
   const q = new URLSearchParams({ pagina: String(f.pagina), tamano: String(f.tamano) })
   if (f.tipo) q.set('tipo', f.tipo)
-  if (f.desde) q.set('desde', inicioDelDia(f.desde))
-  if (f.hasta) q.set('hasta', finDelDia(f.hasta))
+  if (fechaValida(f.desde)) q.set('desde', inicioDelDia(f.desde))
+  if (fechaValida(f.hasta)) q.set('hasta', finDelDia(f.hasta))
   if (f.productoId !== null) q.set('producto_id', String(f.productoId))
   return useQuery({
     queryKey: [...CLAVE_HISTORIAL, q.toString()],
@@ -55,6 +58,7 @@ export function useCorregirMovimiento() {
     mutationFn: ({ id, motivo }: { id: number; motivo: string }) =>
       apiFetch<MovimientoHistorial>(`/movimientos/${id}/corregir`, { method: 'POST', body: JSON.stringify({ motivo }) }),
     // Stock, dashboard y 3D (useInvalidarStock) más la propia tabla del historial.
-    onSuccess: () => Promise.all([invalidarStock(), qc.invalidateQueries({ queryKey: CLAVE_HISTORIAL })]),
+    // También tras un error: con un 409 otra persona ya lo corrigió y la fila debe actualizarse.
+    onSettled: () => Promise.all([invalidarStock(), qc.invalidateQueries({ queryKey: CLAVE_HISTORIAL })]),
   })
 }
