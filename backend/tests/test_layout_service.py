@@ -10,8 +10,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import eventos
+from app.models.estante import Estante
 from app.models.ia_consulta import IaConsulta
 from app.models.modelo3d import Modelo3D
+from app.models.nivel import Nivel
 from app.services import layout_service
 from app.services.llm import cliente
 from app.services.llm.cliente import ErrorLLM, RespuestaLLM
@@ -181,6 +183,39 @@ def test_respuesta_con_ids_ajenos_o_faltantes_es_invalida(admin, monkeypatch, db
     assert "El estante 99 no está registrado" in pedido
 
 
+def test_sin_tiempo_para_reintentar_usa_el_respaldo(admin, monkeypatch, db) -> None:
+    falso = LLMFalso("no es json")
+    monkeypatch.setattr(layout_service.cliente, "completar", falso)
+    monkeypatch.setattr(layout_service, "PRESUPUESTO_LLM_S", 0.0)
+    r = admin("post", "/propuesta", json={})
+    assert (r.status_code, r.json()["origen"], r.json()["valido"]) == (201, "determinista", True)
+    assert len(falso.llamadas) == 1
+    consulta = consulta_layout(db)
+    assert consulta.estado == "fallback" and consulta.error.startswith("Sin tiempo para reintentar")
+
+
+def test_posicion_del_llm_que_se_anula_al_redondear_reintenta(admin, monkeypatch, db) -> None:
+    buena = posiciones_validas(db)
+    mala = json.loads(json.dumps(buena))
+    mala["zonas"][0]["largo"] = 0.0004
+    falso = LLMFalso(json.dumps(mala), json.dumps(buena))
+    monkeypatch.setattr(layout_service.cliente, "completar", falso)
+    r = admin("post", "/propuesta", json={})
+    assert (r.status_code, r.json()["origen"]) == (201, "ia") and len(falso.llamadas) == 2
+
+
+def test_estante_con_mas_de_50_niveles_da_422_claro(admin, db: Session) -> None:
+    estante_id = db.scalars(select(Estante.id).order_by(Estante.id)).first()
+    db.add_all(
+        Nivel(estante_id=estante_id, numero=n, alto_m=0.1, capacidad_kg=1, capacidad_m3=1)
+        for n in range(4, 55)
+    )
+    db.commit()
+    r = admin("post", "/propuesta", json={})
+    assert r.status_code == 422
+    assert "50 niveles por estante" in r.json()["detail"] and str(estante_id) in r.json()["detail"]
+
+
 def test_llm_no_disponible_usa_el_respaldo_sin_reintentar(admin, monkeypatch, db) -> None:
     falso = LLMFalso(ErrorLLM("timeout"))
     monkeypatch.setattr(layout_service.cliente, "completar", falso)
@@ -288,6 +323,23 @@ def test_put_con_esquema_invalido_es_422_y_sin_borrador_404(admin) -> None:
     layout = {"version": 1, "almacen": {"largo": 1, "ancho": 1, "alto": 1, "entrada": {"x": 0, "z": 0}},
               "zonas": [], "pasillos": [], "estantes": []}  # fmt: skip
     assert admin("put", "/borrador", json={"layout": layout}).status_code == 404
+
+
+@pytest.mark.parametrize("caso", ["zona", "pasillo"])
+def test_put_que_se_anula_al_redondear_es_422_y_no_se_guarda(admin, db, caso: str) -> None:
+    """Redondear a mm puede dejar una medida en 0: no debe quedar un borrador ilegible."""
+    original = admin("post", "/propuesta", json={}).json()["layout"]
+    layout = json.loads(json.dumps(original))
+    if caso == "zona":
+        layout["zonas"][0]["largo"] = 0.0004
+    else:
+        pasillo = layout["pasillos"][0]
+        pasillo["x2"], pasillo["z2"] = pasillo["x1"] + 0.0004, pasillo["z1"]
+    r = admin("put", "/borrador", json={"layout": layout})
+    assert r.status_code == 422 and r.json()["errores"][0]["mensaje"]
+    actual = admin("get", "/borrador")
+    assert actual.status_code == 200 and actual.json()["layout"] == original
+    assert actual.json()["origen"] == "ia"
 
 
 def test_put_rechaza_rotacion_distinta_de_los_cuatro_valores(admin) -> None:

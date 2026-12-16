@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from fastapi import HTTPException
+from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -25,6 +26,7 @@ from app.models.modelo3d import Modelo3D
 from app.models.usuario import Usuario
 from app.schemas.comun import Pagina
 from app.schemas.layout import (
+    MAX_NIVELES_ESTANTE,
     BorradorIn,
     EstanteLayout,
     Layout,
@@ -64,6 +66,8 @@ MARCA_TAREA = "TAREA: layout"
 MAX_INSTRUCCIONES = 500
 MAX_ERRORES_PROMPT = 20
 INTENTOS_LLM = 2
+# Pasado este tiempo ya no se reintenta: se usa el respaldo (nginx corta la propuesta a los 300 s).
+PRESUPUESTO_LLM_S = 90.0
 PROMPT_SISTEMA = (
     f"{MARCA_TAREA}\n"
     "Eres un planificador de almacenes. Propones posiciones en metros con origen en una esquina, "
@@ -111,6 +115,8 @@ def normalizar(layout: Layout, estructura: dict[str, Any], version: int | None =
 
     No agrega, quita ni mueve elementos. Los ids desconocidos se conservan (los informa
     `validar_layout`). `zona_id` y `pasillo_id` solo se reescriben si el destino está en el layout.
+    Revalida el resultado: redondear puede dejar una medida en 0 o un pasillo sin largo
+    (ValidationError), y eso no se debe guardar.
     """
     reg = _registrados(estructura)
     alm = estructura["almacen"]
@@ -138,7 +144,7 @@ def normalizar(layout: Layout, estructura: dict[str, Any], version: int | None =
             )
         )  # fmt: skip
     estantes = [_normalizar_estante(e, reg, ids_pasillo) for e in layout.estantes]
-    return layout.model_copy(
+    normal = layout.model_copy(
         update={
             "version": version or layout.version,
             "almacen": layout.almacen.model_copy(
@@ -152,6 +158,7 @@ def normalizar(layout: Layout, estructura: dict[str, Any], version: int | None =
             "zonas": zonas, "pasillos": pasillos, "estantes": estantes,
         }
     )  # fmt: skip
+    return Layout.model_validate(normal.model_dump())
 
 
 def _normalizar_estante(
@@ -332,7 +339,11 @@ def _generar(estructura: dict[str, Any], minimo: Any, instrucciones: str | None)
     mensajes = _mensajes_llm(estructura, float(minimo), instrucciones)
     gen = _Generacion(layout=generar_determinista(estructura), origen="determinista")
     actual = mensajes
+    inicio = time.perf_counter()
     for _ in range(INTENTOS_LLM):
+        if gen.intentos and time.perf_counter() - inicio >= PRESUPUESTO_LLM_S:
+            gen.error = f"Sin tiempo para reintentar. {gen.error}"[:500]
+            return gen
         gen.intentos += 1
         try:
             respuesta = cliente.completar(actual, respuesta_json=True)
@@ -467,6 +478,23 @@ def _limpiar_instrucciones(texto: str | None) -> str | None:
     return limpio or None
 
 
+def _exigir_niveles_por_estante(estructura: dict[str, Any]) -> None:
+    """422 si un estante no cabe en el esquema del layout (ni la IA ni el respaldo lo resuelven)."""
+    excedidos = [
+        str(e["id"])
+        for z in estructura["zonas"]
+        for p in z["pasillos"]
+        for e in p["estantes"]
+        if len(e["niveles"]) > MAX_NIVELES_ESTANTE
+    ]
+    if excedidos:
+        raise HTTPException(
+            status_code=422,
+            detail=f"El layout admite como máximo {MAX_NIVELES_ESTANTE} niveles por estante; "
+            f"revise los estantes: {', '.join(excedidos)}",
+        )
+
+
 def proponer(db: Session, usuario: Usuario, instrucciones: str | None = None) -> Modelo3D:
     """Crea el borrador con IA o, si falla, con el generador determinista (RN-09, AC-53, AC-54)."""
     if _por_estado(db, "borrador") is not None:
@@ -479,6 +507,7 @@ def proponer(db: Session, usuario: Usuario, instrucciones: str | None = None) ->
         e["niveles"] for z in estructura["zonas"] for p in z["pasillos"] for e in p["estantes"]
     ):
         raise HTTPException(status_code=422, detail=MSG_SIN_NIVELES)
+    _exigir_niveles_por_estante(estructura)
     ms_estructura = int((time.perf_counter() - inicio) * 1000)
     minimo = obtener_configuracion(db).ancho_min_pasillo_m
     usuario_id = usuario.id
@@ -507,7 +536,10 @@ def editar_borrador(db: Session, datos: BorradorIn) -> Modelo3D:
         fila = _borrador(db, bloquear=True)
         estructura = consultas_ia.estructura_almacen(db)
         minimo = obtener_configuracion(db).ancho_min_pasillo_m
-        _, _, columnas = _datos_validacion(datos.layout, estructura, minimo, fila.version)
+        try:
+            _, _, columnas = _datos_validacion(datos.layout, estructura, minimo, fila.version)
+        except ValidationError as error:  # válido al llegar, inválido al redondear a mm
+            raise RequestValidationError(error.errors()) from error
         for campo, valor in columnas.items():
             setattr(fila, campo, valor)
         fila.origen = "manual"

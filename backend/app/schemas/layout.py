@@ -8,6 +8,7 @@ from app.schemas.comun import FechaUTC
 
 Coord = Annotated[float, Field(allow_inf_nan=False)]
 Medida = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+MAX_NIVELES_ESTANTE = 50
 
 
 class _Estricto(BaseModel):
@@ -70,7 +71,7 @@ class EstanteLayout(_Estricto):
     largo: Medida
     fondo: Medida
     rotacion: Literal[0, 90, 180, 270]
-    niveles: list[NivelLayout] = Field(max_length=50)
+    niveles: list[NivelLayout] = Field(max_length=MAX_NIVELES_ESTANTE)
 
 
 def _repetidos(ids: list[int]) -> list[int]:
