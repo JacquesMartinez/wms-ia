@@ -1,6 +1,6 @@
 // Consultas del almacén 3D: estado de ocupación, detalle de un nivel y códigos para las etiquetas.
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type { EstadoAlmacen, Etiquetas, PuntoRuta } from '../almacen3d/types'
 import { apiFetch } from './cliente'
 import type { MovimientoReciente, ColorOcupacion } from './dashboard'
@@ -139,6 +139,33 @@ export function buscarAhora(qc: QueryClient, q: string): Promise<ResultadoBusque
 export function useBuscarEnAlmacen(q: string) {
   const termino = q.trim()
   return useQuery({ ...opcionesBusqueda(termino), enabled: termino.length >= MIN_BUSQUEDA })
+}
+
+/**
+ * Producto elegido, siempre al día: cada vez que llega un estado nuevo del almacén (evento SSE, reconexión
+ * o sondeo) se vuelve a pedir la búsqueda. Si el producto ya no sale, se quedó sin stock: niveles vacíos.
+ */
+export function useElegidoAlDia(
+  elegido: { resultado: ResultadoBusqueda; termino: string } | null,
+  estadoActualizadoEn: number,
+): ResultadoBusqueda | null {
+  const qc = useQueryClient()
+  const anterior = useRef(estadoActualizadoEn)
+  const q = useQuery({
+    ...opcionesBusqueda(elegido?.termino ?? ''),
+    enabled: elegido !== null,
+    staleTime: 5000, // al elegir ya hay respuesta en caché: no se pide otra vez
+  })
+  useEffect(() => {
+    const previo = anterior.current
+    anterior.current = estadoActualizadoEn
+    if (previo > 0 && estadoActualizadoEn > previo) void qc.invalidateQueries({ queryKey: CLAVE_BUSQUEDA })
+  }, [qc, estadoActualizadoEn])
+  return useMemo(() => {
+    if (!elegido) return null
+    if (!q.data) return elegido.resultado
+    return q.data.find((r) => r.producto.id === elegido.resultado.producto.id) ?? { ...elegido.resultado, niveles: [] }
+  }, [elegido, q.data])
 }
 
 // --- GET /almacen/ruta (AC-44, AC-67, AC-74): 200 con bandera, no errores ---

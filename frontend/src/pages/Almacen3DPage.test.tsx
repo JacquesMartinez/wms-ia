@@ -56,6 +56,7 @@ const AVISO = 'Aún no hay un modelo 3D publicado. Un administrador debe revisar
 interface Escenario {
   layout?: unknown
   detalle?: () => Response | Promise<Response>
+  eventos?: () => Response
   buscar?: (q: string) => Response | Promise<Response>
   ruta?: (p: URLSearchParams) => Response | Promise<Response>
 }
@@ -70,7 +71,7 @@ const rutaOk = (puntos: [number, number][] = [[0, 12], [5, 12], [5, 10]], longit
 
 function api(e: Escenario = {}) {
   return mockFetch((url) => {
-    if (url.endsWith('/almacen/eventos')) return new Response(new ReadableStream<Uint8Array>({ start() {} }), { status: 200 })
+    if (url.endsWith('/almacen/eventos')) return e.eventos ? e.eventos() : new Response(new ReadableStream<Uint8Array>({ start() {} }), { status: 200 })
     if (url.endsWith('/almacen/layout')) return Response.json(e.layout ?? { publicado: true, layout: LAYOUT, mensaje: null })
     if (url.endsWith('/almacen/estado')) return Response.json(ESTADO)
     if (url.endsWith('/almacen/layout/sincronizacion')) return Response.json(SYNC)
@@ -222,6 +223,34 @@ describe('Almacén 3D', () => {
       await waitFor(() => expect(visor).toHaveAttribute('data-ruta', '[[0,12],[5,12],[5,10]]'))
       expect(screen.getByRole('list', { name: 'Leyenda de ocupación' })).toHaveTextContent('Ruta')
       expect(screen.queryByRole('list', { name: 'Productos encontrados' })).not.toBeInTheDocument()
+    })
+
+    it('si otro usuario vacía un nivel, el producto elegido, el resaltado y la ruta se actualizan solos', async () => {
+      iniciarSesion(usuario('operario'))
+      let ctl!: ReadableStreamDefaultController<Uint8Array>
+      let niveles = [NIVEL_6, NIVEL_20]
+      const fn = api({
+        eventos: () => new Response(new ReadableStream<Uint8Array>({ start: (c) => { ctl = c } }), { status: 200 }),
+        buscar: () => Response.json(niveles.length ? [{ ...FILTRO, niveles }] : []),
+      })
+      const emitir = () => ctl.enqueue(new TextEncoder().encode('event: inventario\ndata: {"niveles":[6]}\n\n'))
+      renderApp('/almacen/3d')
+      const visor = await screen.findByTestId('visor')
+      escribir('filtro')
+      fireEvent.click(await screen.findByRole('button', { name: /Filtro de aceite/ }))
+      await waitFor(() => expect(visor).toHaveAttribute('data-resaltados', '6,20'))
+      expect(pedidas(fn, '/almacen/buscar')).toHaveLength(1) // elegir no repite la búsqueda
+
+      niveles = [NIVEL_20]
+      emitir()
+      await waitFor(() => expect(visor).toHaveAttribute('data-resaltados', '20'))
+      expect(screen.getByRole('region', { name: 'Producto elegido' })).toHaveTextContent('15 en total')
+      await waitFor(() => expect(pedidas(fn, '/almacen/ruta').at(-1)).toContain('nivel_id=20'))
+
+      niveles = []
+      emitir()
+      expect(await screen.findByText('Este producto no tiene stock en el almacén.')).toBeInTheDocument()
+      expect(visor).toHaveAttribute('data-resaltados', '')
     })
 
     it('con varios niveles se puede cambiar el destino de la ruta', async () => {

@@ -58,7 +58,7 @@ function estadoAlmacen(color: 'verde' | 'amarillo', pct: number) {
   }
 }
 
-function api(opciones: { sug?: Sugerencia; registro?: Response; layout?: unknown } = {}) {
+function api(opciones: { sug?: Sugerencia; sugerir?: () => Promise<Response>; registro?: Response; layout?: unknown } = {}) {
   let confirmado = false
   return mockFetch((url, init) => {
     if (url.endsWith('/almacen/eventos')) return new Response(new ReadableStream<Uint8Array>({ start() {} }), { status: 200 })
@@ -68,6 +68,7 @@ function api(opciones: { sug?: Sugerencia; registro?: Response; layout?: unknown
     if (url.includes('/confirmar')) confirmado = true
     if (url.includes('/productos?')) return Response.json({ items: [PRODUCTO], total: 1, pagina: 1, tamano: 8 })
     if (url.includes('/ubicaciones/niveles')) return Response.json(NIVELES)
+    if (url.includes('/ia/sugerir-ubicacion') && opciones.sugerir) return opciones.sugerir()
     if (url.includes('/ia/sugerir-ubicacion')) return Response.json(opciones.sug ?? sugerencia(), { status: 201 })
     if (url.includes('/confirmar')) return Response.json({ id: 77, tipo: 'ENTRADA' }, { status: 201 })
     if (url.includes('/ignorar')) return Response.json(sugerencia({ estado: 'ignorada', propuestas: [] }))
@@ -128,6 +129,20 @@ describe('RegistrarMovimientoPage', () => {
     expect(await screen.findByText('Movimiento #77 registrado')).toBeInTheDocument()
     const c = llamadas(fn, '/ia/sugerencias/9/confirmar')[0]
     expect(JSON.parse((c[1] as RequestInit).body as string)).toEqual({ nivel_id: 20 })
+  })
+
+  it('si se cambia la cantidad mientras la IA responde, la sugerencia tardía no se puede confirmar', async () => {
+    iniciarSesion(usuario('operario'))
+    let responder!: (r: Response) => void
+    api({ sugerir: () => new Promise<Response>((ok) => { responder = ok }) })
+    renderApp('/movimientos/nuevo')
+    await prepararEntrada()
+    fireEvent.click(screen.getByRole('button', { name: 'Sugerir con IA' }))
+    await screen.findByText(/La IA está buscando/)
+    fireEvent.change(screen.getByLabelText(/Cantidad/), { target: { value: '400' } })
+    responder(Response.json(sugerencia(), { status: 201 }))
+    expect(await screen.findByText(/Vuelve a pedir la sugerencia/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Confirmar / })).not.toBeInTheDocument()
   })
 
   it('Ignorar no crea el movimiento y cierra las tarjetas', async () => {
@@ -261,6 +276,16 @@ describe('RegistrarMovimientoPage', () => {
       expect(await screen.findByText(/Aún no hay un modelo 3D publicado/)).toBeInTheDocument()
       expect(screen.queryByTestId('visor')).not.toBeInTheDocument()
       expect(screen.getAllByRole('button', { name: /^Confirmar / })).toHaveLength(3)
+    })
+
+    it('avisa si una ubicación sugerida no está en el modelo 3D publicado', async () => {
+      iniciarSesion(usuario('operario'))
+      const s = sugerencia()
+      api({ sug: { ...s, propuestas: [s.propuestas[0], { ...s.propuestas[1], nivel_id: 999 }, s.propuestas[2]] } })
+      renderApp('/movimientos/nuevo')
+      await prepararEntrada()
+      fireEvent.click(screen.getByRole('button', { name: 'Sugerir con IA' }))
+      expect(await screen.findByText(/La ubicación 2 no aparece en el modelo 3D publicado/)).toBeInTheDocument()
     })
 
     it('sin propuestas no hay visor', async () => {

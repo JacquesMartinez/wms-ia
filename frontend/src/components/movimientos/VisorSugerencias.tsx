@@ -48,6 +48,8 @@ export function VisorSugerencias({ sugeridos, enfocado, onSeleccionar, confirmad
     )
   }
 
+  const dibujados = new Set(layout.layout.estantes.flatMap((e) => e.niveles.map((n) => n.nivel_id)))
+  const sinDibujar = sugeridos.filter((s) => !dibujados.has(s.nivelId)).map((s) => s.orden)
   const nivel = confirmado ? estado.data?.niveles.find((n) => n.nivel_id === confirmado.nivelId) : undefined
   return (
     <section aria-label="Ubicaciones sugeridas en el almacén" className="space-y-2">
@@ -59,6 +61,12 @@ export function VisorSugerencias({ sugeridos, enfocado, onSeleccionar, confirmad
           ) : (
             <>Actualizando la ocupación de {confirmado.ruta}…</>
           )}
+        </p>
+      )}
+      {sinDibujar.length > 0 && (
+        <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+          {sinDibujar.length === 1 ? `La ubicación ${sinDibujar[0]} no aparece` : `Las ubicaciones ${sinDibujar.join(' y ')} no aparecen`} en el
+          modelo 3D publicado.
         </p>
       )}
       <Leyenda conResaltados={false} conSugeridos />

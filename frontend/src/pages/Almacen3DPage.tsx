@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { useEstadoAlmacen, useEtiquetas, useRutaAlmacen, useSincronizarVersionLayout, type ResultadoBusqueda } from '../api/almacen'
+import {
+  useElegidoAlDia, useEstadoAlmacen, useEtiquetas, useRutaAlmacen, useSincronizarVersionLayout, type ResultadoBusqueda,
+} from '../api/almacen'
 import { ApiError } from '../api/cliente'
 import { useEventosAlmacen } from '../api/eventos'
 import { usePublicado, useSincronizacion } from '../api/layout'
@@ -26,7 +28,7 @@ export function Almacen3DPage() {
   const [params, setParams] = useSearchParams()
   const [seleccionado, setSeleccionado] = useState<number | null>(null)
   // Búsqueda (AC-44): producto elegido, nivel hacia el que va la ruta y origen "Estoy aquí" (null = entrada).
-  const [elegido, setElegido] = useState<ResultadoBusqueda | null>(null)
+  const [eleccion, setEleccion] = useState<{ resultado: ResultadoBusqueda; termino: string } | null>(null)
   const [destinoElegido, setDestinoElegido] = useState<number | null>(null)
   const [origen, setOrigen] = useState<{ id: number; ruta: string | null } | null>(null)
 
@@ -35,6 +37,7 @@ export function Almacen3DPage() {
   const hayLayout = publicado.data?.layout != null
   // Con SSE conectado no hay polling; con SSE caído, polling cada 3 s (P-21).
   const estado = useEstadoAlmacen(conexion === 'conectado', hayLayout)
+  const elegido = useElegidoAlDia(eleccion, estado.dataUpdatedAt)
   const sync = useSincronizacion(esAdmin)
   const etiquetas = useEtiquetas()
 
@@ -67,14 +70,14 @@ export function Almacen3DPage() {
     setParams(p, { replace: true })
   }, [params, setParams])
 
-  const alElegir = useCallback((r: ResultadoBusqueda) => {
-    setElegido(r)
+  const alElegir = useCallback((resultado: ResultadoBusqueda, termino: string) => {
+    setEleccion({ resultado, termino })
     setDestinoElegido(null)
     quitarNiveles()
   }, [quitarNiveles])
 
   const alLimpiar = useCallback(() => {
-    setElegido(null)
+    setEleccion(null)
     setDestinoElegido(null)
     quitarNiveles()
   }, [quitarNiveles])
