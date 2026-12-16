@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LAYOUT_PRUEBA } from './fixtures'
 import {
-  calcularVista, cajaDeNiveles, construirEscena, enRadianes, girarY, huellaEstante, limitarObjetivo, puertaEntrada,
+  calcularVista, cajaDeNiveles, construirEscena, enRadianes, esArrastre, girarY, huellaEstante, limitarObjetivo, puertaEntrada,
   rectanguloPasillo, rectanguloZona,
 } from './geometria'
 import { parsearNiveles, rutaVer3D } from './niveles'
@@ -143,5 +143,13 @@ describe('parámetro niveles', () => {
   it('arma la ruta del visor', () => {
     expect(rutaVer3D([6, 20])).toBe('/almacen/3d?niveles=6,20')
     expect(rutaVer3D([])).toBe('/almacen/3d')
+  })
+})
+
+describe('clic o arrastre (AC-47, AC-50)', () => {
+  it('un clic con un temblor mínimo selecciona; girar la cámara no', () => {
+    expect(esArrastre(0)).toBe(false)
+    expect(esArrastre(3)).toBe(false)
+    expect(esArrastre(40)).toBe(true)
   })
 })

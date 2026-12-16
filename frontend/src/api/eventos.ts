@@ -12,6 +12,9 @@ export const ESPERAS_RECONEXION_MS = [1000, 2000, 5000, 10000, 30000] as const
 /** El servidor manda `: ping` cada 25 s; sin ningún byte en este tiempo la conexión se da por muerta. */
 export const SILENCIO_MAXIMO_MS = 70_000
 
+/** Al conectar por primera vez, un estado cargado hace más de esto pudo perderse algún evento. */
+const ESTADO_VIEJO_MS = 1000
+
 export type EstadoConexion = 'conectando' | 'conectado' | 'reconectando'
 
 export function esperaReconexion(intento: number): number {
@@ -91,8 +94,13 @@ export function useEventosAlmacen(): EstadoConexion {
         if (!r.ok || !r.body) throw new Error(`SSE ${r.status}`)
         intento = 0
         setEstado('conectado')
-        // Al reconectar se resincroniza con UNA sola petición de estado (AC-63, AC-75).
-        if (huboCaida) void qc.invalidateQueries({ queryKey: CLAVE_ESTADO })
+        // Al reconectar se resincroniza con UNA sola petición de estado (AC-63, AC-75), más el detalle
+        // abierto en el panel. Igual si la primera conexión tardó y el estado cargado ya es viejo.
+        const cargado = qc.getQueryState(CLAVE_ESTADO)?.dataUpdatedAt ?? 0
+        if (huboCaida || (cargado > 0 && Date.now() - cargado > ESTADO_VIEJO_MS)) {
+          void qc.invalidateQueries({ queryKey: CLAVE_ESTADO })
+          void qc.invalidateQueries({ queryKey: CLAVE_NIVEL })
+        }
         huboCaida = false
         programarVigilante()
         await leer(r.body)
