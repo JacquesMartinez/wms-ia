@@ -76,16 +76,21 @@ def stock_producto(db: Session, producto_id: int) -> StockProductoOut:
     return stock_de_producto(db, producto)
 
 
-def buscar(db: Session, q: str, limite: int) -> list[StockProductoOut]:
-    """Productos activos por SKU o parte del nombre, con sus ubicaciones y cantidades."""
-    productos = list(
-        db.scalars(
-            select(Producto)
-            .where(Producto.activo.is_(True), condicion_texto(q))
-            .order_by(Producto.sku)
-            .limit(limite)
+def buscar(
+    db: Session, q: str, limite: int, *, solo_con_stock: bool = False
+) -> list[StockProductoOut]:
+    """Productos activos por SKU o parte del nombre, con sus ubicaciones y cantidades.
+
+    Con `solo_con_stock` se excluyen los productos sin existencias antes de aplicar el límite.
+    """
+    consulta = select(Producto).where(Producto.activo.is_(True), condicion_texto(q))
+    if solo_con_stock:
+        consulta = consulta.where(
+            select(Inventario.producto_id)
+            .where(Inventario.producto_id == Producto.id, Inventario.cantidad > 0)
+            .exists()
         )
-    )
+    productos = list(db.scalars(consulta.order_by(Producto.sku).limit(limite)))
     return _con_ubicaciones(db, productos)
 
 

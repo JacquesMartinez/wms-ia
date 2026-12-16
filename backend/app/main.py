@@ -7,6 +7,7 @@ from app.deps import bloquear_escritura_consulta
 from app.routers import (
     almacen,
     almacen3d,
+    almacen_busqueda,
     almacen_vivo,
     auth,
     configuracion,
@@ -30,6 +31,7 @@ api_v1.include_router(usuarios.router)
 api_v1.include_router(almacen.router)
 api_v1.include_router(almacen3d.router)
 api_v1.include_router(almacen_vivo.router)
+api_v1.include_router(almacen_busqueda.router)
 api_v1.include_router(ubicaciones.router)
 api_v1.include_router(configuracion.router)
 api_v1.include_router(productos.router)
