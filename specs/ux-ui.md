@@ -1,4 +1,4 @@
-# UX/UI – pantallas Login, Dashboard y Usuarios
+# UX/UI – pantallas Login, Dashboard, Usuarios y Asistente IA
 
 Principios: operario de pie o con tablet, botones grandes (alto mínimo ~48 px), pocos clics,
 estados de carga, vacío y error en cada vista, mensajes del backend en español.
@@ -10,7 +10,7 @@ estados de carga, vacío y error en cada vista, mensajes del backend en español
 
 ## Rutas y menú
 - Sin sesión toda ruta redirige a `/login`. Rutas por rol según `src/auth/permissions.ts`; sin permiso se muestra "Acceso denegado" dentro del Layout.
-- Cabecera: nombre y rol del usuario, botón "Cerrar sesión". Enlaces "Dashboard" (todos) y "Usuarios" (solo admin).
+- Cabecera: nombre y rol del usuario, botón "Cerrar sesión". Enlaces "Dashboard" y "Asistente IA" (todos) y "Usuarios" (solo admin).
 
 ## Usuarios (solo admin)
 - Tabla (usuario, nombre, rol, activo, creado), filtros por rol y estado, paginación de 10 con Anterior/Siguiente.
@@ -25,3 +25,10 @@ estados de carga, vacío y error en cada vista, mensajes del backend en español
 - Tabla roja de alertas (SKU, producto, stock total, mínimo, faltante) y tabla de los 10 últimos movimientos (fecha local, tipo, producto, cantidad, origen/destino como "Zona › Pasillo › Estante › Nivel", usuario).
 - Estados: cargando (`role=status`), error con mensaje del backend y "Reintentar", y vacío por sección.
 - Actualización: la query `['dashboard']` se refresca al montar y al volver el foco a la pestaña; sin polling (el polling de 3 s es solo respaldo del 3D, AC-81). Quien registre un movimiento desde la app debe invalidar `CLAVE_DASHBOARD`. La actualización en vivo llegará con SSE (PR 14, `alerta_stock` y eventos de movimiento).
+
+## Asistente IA (todos los roles, ruta `/asistente`, HU-23/HU-24, AC-38..AC-41)
+- Chat con historial de la sesión (en memoria; se envían como máximo los últimos 10 mensajes en `historial`), campo de texto grande (máx. 1000 caracteres, contador) y botón Enviar de 48 px.
+- Estado vacío: tres preguntas de ejemplo como botones que se envían al pulsarlas.
+- Bajo cada respuesta: "Consulté: <herramientas>" (nombres sin repetir) y, si `nivel_ids` no está vacío, el botón "Ver en 3D".
+- "Ver en 3D" queda deshabilitado (title "Disponible cuando se publique el visor 3D") porque la ruta del visor aún no está definida; en el PR 14 pasará a navegar a la ruta 3D con `?niveles=6,20`.
+- Estados: "Consultando el inventario…" mientras espera; 503 "El asistente no está disponible en este momento, intenta de nuevo"; 429 muestra el mensaje del backend; 401 cierra la sesión como en el resto de la app.

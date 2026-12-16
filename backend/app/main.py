@@ -10,6 +10,7 @@ from app.routers import (
     configuracion,
     dashboard,
     health,
+    ia,
     movimientos,
     productos,
     reportes,
@@ -32,6 +33,7 @@ api_v1.include_router(stock.router)
 api_v1.include_router(movimientos.router)
 api_v1.include_router(dashboard.router)
 api_v1.include_router(reportes.router)
+api_v1.include_router(ia.router)
 
 
 def create_app() -> FastAPI:

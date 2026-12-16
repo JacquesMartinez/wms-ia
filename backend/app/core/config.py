@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     llm_timeout_s: int = 30
     ollama_base_url: str = "http://localhost:11434"
     chat_limite_por_minuto: int = 20
+    app_url: str = "http://localhost:5173"
     log_level: str = "INFO"
     zona_horaria: str = "America/Panama"
 

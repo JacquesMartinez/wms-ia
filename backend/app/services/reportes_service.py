@@ -79,9 +79,14 @@ def cantidad_sugerida(p: Producto, stock: Decimal, factor: Decimal) -> Decimal:
     return bruto.to_integral_value(rounding=ROUND_CEILING)
 
 
-def reposicion(db: Session) -> ReporteReposicion:
-    """Solo productos activos con stock total < stock_minimo (RN-06), mayor cantidad primero."""
-    factor = configuracion_service.obtener_configuracion(db).factor_reposicion
+def reposicion(db: Session, factor: Decimal | None = None) -> ReporteReposicion:
+    """Solo productos activos con stock total < stock_minimo (RN-06), mayor cantidad primero.
+
+    `factor` lo pasan los llamadores de solo lectura (MCP) que no deben crear la fila de
+    configuración; si es None se lee con `obtener_configuracion` (que la repone si falta).
+    """
+    if factor is None:
+        factor = configuracion_service.obtener_configuracion(db).factor_reposicion
     stock = func.coalesce(func.sum(Inventario.cantidad), 0)
     consulta = (
         select(Producto, stock)

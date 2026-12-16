@@ -269,7 +269,15 @@ Resultado de la sugerencia (P-25): al crearla, `ia_consultas.resultado_sugerenci
 `sugerencias_ubicacion.estado`. Una sugerencia que nadie resuelve queda `pendiente` (no hay
 vencimiento en el MVP). Solo puede ignorarla un rol con escritura (A S O); en el MVP cualquiera de
 ellos, no solo quien la pidió (igual que confirmar).
-| POST | `/ia/chat` | A S O C | `ChatIn {pregunta: str (1-1000), historial?: [{rol: "usuario"\|"asistente", texto}] (máx. 10)}` | `200 ChatOut {respuesta, herramientas_usadas: [{nombre, argumentos}], consulta_id}` (AC-38, AC-41) | 422; 503 LLM no disponible (AC-39); 429 `"Demasiadas consultas; espere un momento"` (límite 20/min por usuario) |
+| POST | `/ia/chat` | A S O C | `ChatIn {pregunta: str (1-1000), historial?: [{rol: "usuario"\|"asistente", texto}] (máx. 10)}` | `200 ChatOut {respuesta, herramientas_usadas: [{nombre, argumentos}], consulta_id, nivel_ids: [int]}`; `nivel_ids` = niveles que aparecieron en los resultados de las herramientas (orden de aparición, sin repetir; `[]` si ninguno) para el botón "Ver en 3D" (AC-38, AC-41) | 422; 503 LLM no disponible (AC-39); 429 `"Demasiadas consultas; espere un momento"` (límite 20/min por usuario) |
+
+Chat (HU-23, HU-24): el LLM recibe el prompt de sistema, el `historial` y la pregunta, con `temperature = 0`, y puede
+pedir herramientas MCP hasta **5 vueltas**; si las agota responde `"No pude completar la consulta."`. El límite
+de 20 por minuto se cuenta en `ia_consultas` (`tipo = 'chat'`, por usuario, último minuto); la consulta
+rechazada con 429 no se audita. Si el proveedor falla, hay timeout (`LLM_TIMEOUT_S`) o devuelve un error: `503
+"El asistente no está disponible en este momento. Inténtelo de nuevo más tarde."` y la fila de `ia_consultas` queda con
+`estado = 'error'` y las herramientas que alcanzó a usar. Cada herramienta queda en `ia_consultas.herramientas` como
+`{nombre, argumentos, ok, duracion_ms}` (`ok = false` y `error` si falló; el LLM recibe solo un mensaje genérico y puede reintentar). `texto` y `sku` de las herramientas admiten máx. 100 caracteres.
 
 Garantías: ningún endpoint de IA escribe en `inventario` ni `movimientos` salvo `confirmar`, que es
 una acción explícita del usuario (RN-07). El chat responde que no puede ejecutar acciones si se le
@@ -354,6 +362,16 @@ debe decir que no hay información, AC-39).
 | `rotacion_producto` | `producto_id: int` (la ventana es `configuracion.ventana_rotacion_dias`, por defecto 30) | `{producto_id, ventana_rotacion_dias, salidas_periodo, clase: "A"\|"B"\|"C"}` (ABC; sin historial = C, P-16, P-20) | sugerencias, chat |
 | `niveles_disponibles` | `producto_id: int`, `cantidad: Decimal`, `limite: int = 10` | `[{nivel_id, ruta, zona, capacidad_libre_kg, capacidad_libre_m3, ocupacion_resultante_pct, distancia_entrada_m}]` (solo niveles donde cabe toda la cantidad, RN-03) | sugerencias (AC-35, AC-37) |
 | `estructura_almacen` | ninguno | `{almacen: {largo, ancho, alto, entrada}, zonas: [{id, codigo, nombre, pasillos: [{id, codigo, ancho_m, estantes: [{id, codigo, largo_m, fondo_m, alto_m, niveles: [{nivel_id, numero, alto_m, capacidad_kg, capacidad_m3}]}]}]}]}` | propuesta de layout (AC-54) |
+
+Detalles de implementación (PR 11): `ocupacion_nivel` incluye también `nivel_id`; `ocupacion_nivel`,
+`rotacion_producto` y `stock_producto` devuelven `{encontrado: false}` si el id o SKU no existe; `stock_producto` sin
+`producto_id` ni `sku` es un error de herramienta. `movimientos_recientes.tipo` es un enum (`ENTRADA`, `SALIDA`,
+`TRASLADO`, `AJUSTE`). `rotacion_producto` suma las **unidades salidas** (`cantidad` de los movimientos SALIDA) del producto en la
+ventana (decisión del director, 2026-12-15; `salidas_periodo` son unidades); la población del 20 %/30 % son los productos con al menos una salida y los empates
+comparten clase. `niveles_disponibles` solo considera niveles activos, ordena por número de nivel (más bajos
+primero), luego `ocupacion_resultante_pct` y `nivel_id`, y devuelve `distancia_entrada_m: null` hasta que exista un layout
+publicado (PR del almacén 3D); lanza error de herramienta si `cantidad <= 0` y `[]` si el producto no existe.
+`productos_bajo_minimo` reutiliza la lógica del reporte de reposición (`factor` de `configuracion`).
 
 No existen herramientas de escritura, ni `ejecutar_sql`, ni herramientas que publiquen layouts.
 `tests/test_mcp_server.py` lista las herramientas y comprueba que el conjunto es exactamente el de

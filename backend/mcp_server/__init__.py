@@ -1,1 +1,1 @@
-# Herramientas MCP de solo lectura (se implementan en DIR-10).
+"""Servidor MCP `wms-mcp`: herramientas de solo lectura sobre el inventario (AC-40)."""

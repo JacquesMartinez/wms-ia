@@ -156,3 +156,21 @@ async def responder(pregunta: str, session) -> dict:      # session = ClientSess
 `temperature=0` hace que las respuestas sean estables y reduce las invenciones. Agrega un
 `try/except` alrededor de la llamada: si OpenRouter falla, devuelve un mensaje claro y, en la
 sugerencia de ubicación, usa el fallback del algoritmo (sección 3).
+
+## Ajustes respecto a esta referencia (decisión del director 2026-12-15)
+
+Donde esta guía choca con `api.md` o `architecture.md`, mandan las specs aprobadas. Diferencias
+aplicadas en el PR 11 (DIR-13, HU-23, HU-24):
+
+| Esta referencia | Lo implementado |
+|---|---|
+| Endpoint `POST /api/v1/ia/consulta` con `{respuesta, herramientas_usadas, datos}` | `POST /api/v1/ia/chat` con `ChatIn` y `ChatOut {respuesta, herramientas_usadas: [{nombre, argumentos}], consulta_id, nivel_ids}`, para los 4 roles (consulta incluido). `nivel_ids` alimenta el botón "Ver en 3D" |
+| Sesión MCP por `stdio_client` lanzando `python -m mcp_server.server` | MCP **dentro del proceso** con el transporte en memoria del SDK (ADR-03): `Client(mcp)`, una sesión por consulta. `python -m mcp_server` por stdio se conserva para depurar y para `claude mcp add` |
+| SDK `FastMCP` (`mcp.server.fastmcp`) | `mcp` 2.x: `MCPServer` (`mcp.server.mcpserver`) |
+| 6 herramientas (`buscar_producto`, `candidatos_ubicacion`, `ocupacion_almacen(zona)`, `movimientos_recientes(producto, ubicacion, dias)`, ...) | Las **9** de `api.md`, con sus nombres y parámetros exactos: `buscar_productos`, `stock_producto`, `productos_bajo_minimo`, `ocupacion_almacen`, `ocupacion_nivel`, `movimientos_recientes`, `rotacion_producto`, `niveles_disponibles`, `estructura_almacen`. No existe `candidatos_ubicacion`: el endpoint de sugerencia llega en el PR 12 sobre `niveles_disponibles` y `rotacion_producto` |
+| Consultas en `app/services/consultas_ia.py` con `SessionLocal` | `consultas_ia.py` reutiliza `stock_service`, `dashboard_service`, `reportes_service`, `movimiento_service` y `ubicacion_service`; las herramientas abren su propia sesión de **solo lectura** (`mcp_server/db.py`): `MCP_DATABASE_URL` (rol `wms_lectura`) o, si está vacío, `DATABASE_URL`, con `SET TRANSACTION READ ONLY` en PostgreSQL |
+| Cliente `get_cliente()` devuelto tal cual al servicio | `cliente.py` expone `completar(mensajes, herramientas)`, que llama al SDK, normaliza la respuesta y convierte cualquier fallo en `ErrorLLM`; añade `timeout = LLM_TIMEOUT_S` y no reintenta. El mock imita la API de `openai` y redacta solo con lo que devuelven las herramientas |
+| `APP_URL` sin documentar | `APP_URL` en `config.py` y `.env.example` (cabecera `HTTP-Referer` de OpenRouter) |
+| Prompt: "si te piden registrar un movimiento, indica la pantalla" | Se amplía a cualquier orden de modificar datos (AC-41): no puede ejecutar acciones y remite a la pantalla Registrar movimiento |
+| Auditoría: pregunta, herramientas y respuesta | `ia_consultas` (`tipo = 'chat'`) con `herramientas = [{nombre, argumentos, ok, duracion_ms}]`, `estado` `ok`/`error`, proveedor, modelo, duración y tokens; también se registra el fallo del LLM |
+| Sin límites | 20 consultas por minuto por usuario (`CHAT_LIMITE_POR_MINUTO`) -> 429; fallo o timeout del LLM -> 503 |

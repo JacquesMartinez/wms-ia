@@ -27,6 +27,7 @@ from app.models.pasillo import Pasillo
 from app.models.producto import Producto
 from app.models.usuario import Usuario
 from app.models.zona import Zona
+from mcp_server import db as mcp_db
 
 ROLES = ("admin", "supervisor", "operario", "consulta")
 PASSWORD = "Clave-segura-1"
@@ -55,7 +56,15 @@ def db() -> Iterator[Session]:
 
 
 @pytest.fixture
-def client(db: Session) -> Iterator[TestClient]:
+def mcp_bd(db: Session) -> Iterator[None]:
+    """Las herramientas MCP leen la misma BD en memoria de la prueba (en producción: wms_lectura)."""
+    mcp_db.usar_fabrica(sessionmaker(bind=db.get_bind(), expire_on_commit=False))
+    yield
+    mcp_db.usar_fabrica(None)
+
+
+@pytest.fixture
+def client(db: Session, mcp_bd: None) -> Iterator[TestClient]:
     app.dependency_overrides[get_db] = lambda: db
     with TestClient(app) as test_client:
         yield test_client

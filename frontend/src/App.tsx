@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { RutaProtegida } from './components/RutaProtegida'
+import { AsistentePage } from './pages/AsistentePage'
 import { LoginPage } from './pages/LoginPage'
 import { NoEncontradoPage } from './pages/NoEncontradoPage'
 import { UsuariosPage } from './pages/UsuariosPage'
@@ -20,6 +21,7 @@ export default function App() {
                 <DashboardPage />
               </Suspense>
             )} />
+          <Route path="asistente" element={<AsistentePage />} />
           <Route element={<RutaProtegida permiso="usuarios" />}>
             <Route path="usuarios" element={<UsuariosPage />} />
           </Route>

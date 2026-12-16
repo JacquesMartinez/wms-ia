@@ -432,7 +432,7 @@ enlazada (P-25).
 | tipo | varchar(12) | no | | CHECK `IN ('chat','sugerencia','layout')` |
 | pregunta | text | no | | texto del usuario o descripción de la tarea |
 | respuesta | text | sí | | |
-| herramientas | json/jsonb | no | `[]` | `[{"nombre", "argumentos", "ok", "duracion_ms"}]` (AC-38: al menos una llamada MCP) |
+| herramientas | json/jsonb | no | `[]` | `[{"nombre", "argumentos", "ok", "duracion_ms"}]` (AC-38: al menos una llamada MCP); si `ok = false` se añade `"error"` con el detalle técnico (máx. 500 caracteres), que **no** se reenvía al LLM |
 | proveedor | varchar(20) | no | | `openrouter` o `mock` |
 | modelo | varchar(100) | sí | | valor de `LLM_MODEL` |
 | estado | varchar(10) | no | | CHECK `IN ('ok','error','fallback')` |

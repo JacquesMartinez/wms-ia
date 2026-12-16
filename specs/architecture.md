@@ -38,11 +38,11 @@ backend/app/
   routers/         delgados: validan entrada (schemas), aplican rol (deps), llaman a un servicio, devuelven Out
   services/        reglas de negocio y transacciones
     movimiento_service.py   capacidad_service.py   ocupacion_service.py   alerta_service.py
-    reporte_service.py      sugerencia_service.py  chat_service.py        layout_service.py
+    reporte_service.py      sugerencia_service.py  asistente_ia.py        layout_service.py
     ruta_service.py         eventos_service.py     configuracion_service.py
     llm/cliente.py          llm/mock.py
 backend/mcp_server/
-  server.py        instancia FastMCP y registra herramientas
+  server.py        instancia MCPServer (SDK mcp 2.x) y registra las 9 herramientas; db.py sesión de solo lectura
   herramientas.py  funciones de solo lectura (reutilizan consultas de services/ en modo lectura)
   __main__.py      arranque por stdio para depuración
 ```
@@ -97,7 +97,7 @@ parámetros tipados; el backend las ejecuta y valida todo lo que el LLM devuelve
 ```mermaid
 sequenceDiagram
     participant W as wms-web
-    participant C as chat_service
+    participant C as asistente_ia
     participant L as llm/cliente.py
     participant OR as OpenRouter (o mock)
     participant M as mcp_server (en proceso)
@@ -234,7 +234,7 @@ Al reconectar SSE, el polling se apaga. Con SSE conectado no hay polling.
 - **Autorización**: `require_roles` por endpoint según la matriz de `specs/api.md` + guardia global
   que bloquea escrituras del rol consulta (RN-08). El rol se lee de la BD en cada petición.
 - **IA**: el LLM solo invoca herramientas MCP de lectura con parámetros tipados (lista blanca en
-  `chat_service`); las herramientas usan una conexión con rol `wms_lectura` (solo `SELECT`) y
+  `asistente_ia`); las herramientas usan una conexión con rol `wms_lectura` (solo `SELECT`) y
   `default_transaction_read_only=on`. Ninguna herramienta acepta SQL (AC-40). Todo acceso al LLM
   pasa por `llm/cliente.py`. Límite de 20 consultas de chat por minuto por usuario.
 - **Datos**: movimientos inmutables (sin rutas de edición + listener ORM + trigger PG, RN-04).
@@ -265,8 +265,16 @@ Variables de entorno (documentadas en `.env.example`, sin valores reales):
 `CORS_ORIGINS` (orígenes permitidos separados por coma, sin `*`; en producción el dominio del
 frontend, aunque con el proxy de nginx las llamadas son del mismo origen) y `OLLAMA_BASE_URL`
 (solo con `LLM_PROVIDER=ollama`, desarrollo local).
-El rol `wms_lectura` se crea en una migración (solo PostgreSQL) con la contraseña tomada de una
-variable de entorno.
+El rol `wms_lectura` **no** se crea en una migración: se crea una vez con el script
+`backend/scripts/crear_rol_wms_lectura.sql`, que recibe la contraseña por parámetro (nunca va en el
+repositorio):
+`psql -U wms -d wms -v clave="'<contraseña>'" -f backend/scripts/crear_rol_wms_lectura.sql`
+(en Docker: `docker exec -i <contenedor-db> psql -U wms -d wms -v clave="'<contraseña>'" < backend/scripts/crear_rol_wms_lectura.sql`).
+Da `CONNECT`, `USAGE` y `SELECT` sobre las tablas actuales y futuras, y
+`default_transaction_read_only = on`. Luego se define `MCP_DATABASE_URL=postgresql+psycopg://wms_lectura:<contraseña>@<host>:5432/wms`.
+Si `MCP_DATABASE_URL` está vacío, el MCP usa `DATABASE_URL` (desarrollo y pruebas); en cualquier caso cada
+herramienta abre una sesión cuya transacción empieza con `SET TRANSACTION READ ONLY` (PostgreSQL) y nunca
+confirma. `APP_URL` (URL pública de la app) viaja a OpenRouter en la cabecera `HTTP-Referer`.
 
 Local: `docker compose up --build` levanta `db`, `api` y `web` con la misma topología.
 Datos demo: `python -m app.seed` (manual, idempotente y reanudable; usuarios demo en README y data-model.md). `--volumen` es solo para una BD de rendimiento (no cabe en el almacén ni admite layout publicado). Respaldo: backups programados de Easypanel para
@@ -324,6 +332,10 @@ PostgreSQL 16 que corre `tests/` marcados `@pytest.mark.postgres`. Meta de cober
   mantiene `python -m mcp_server` por stdio para depurar.
 - **Alternativas descartadas**: subproceso stdio por petición (latencia ~1 s, no ve la BD de
   pruebas); contenedor MCP aparte por HTTP (otro servicio que desplegar y proteger).
+- **Implementación (PR 11)**: el SDK instalado es `mcp` 2.x, donde `FastMCP` pasó a `MCPServer`
+  (`mcp.server.mcpserver`) y el cliente en memoria es `mcp.client.client.Client(servidor)`. El servidor se
+  define a nivel de módulo (`mcp_server/server.py`) y `asistente_ia` abre una sesión cliente **por
+  consulta** (perezosa, sin `lifespan`: es un apretón de manos en memoria, sin subproceso ni red).
 - **Consecuencias**: sigue siendo protocolo MCP real (`list_tools`/`call_tool`) y es trivial de
   probar. Riesgo: si la API de memoria del SDK cambia, el respaldo es stdio con un subproceso
   persistente iniciado en el `lifespan`.
